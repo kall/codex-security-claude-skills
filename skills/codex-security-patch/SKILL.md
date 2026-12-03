@@ -62,6 +62,17 @@ codex-security 플러그인의 `fix-finding` 스킬을 Claude가 직접 수행�
 - `## Outcome and Output Contract` — 최종 응답에 실을 항목
 - `## Hard Rules` — 상류 하드 규칙 전체
 
+**npm 0.12.0의 문서 분리(상류 `256cddf5eb` #2296).** fix-finding이 모드별 검증 절차와 출력 항목을 별도 파일로 옮겼다. 위 절은
+남았지만 내용이 "선택한 검증 방법을 따른다"로 줄었다. 그래서 파일이 있으면 다음도 함께 읽는다.
+
+- standard: `skills/fix-finding/references/verification-standard.md` — 편집 전 재현과 정상 경로 대조, 편집 후 세 가지 검사
+  (0.11.0 이하 구현 2·5단계에 있던 문장)
+- static: `references/verification-static.md` — 소스만으로 하는 검증 게이트(0.11.0 이하 `## Verification Mode`·구현 5단계의 static 문장)
+- 출력: `skills/fix-finding/references/summary.md` — 호출자 형식이 없을 때의 보고 항목(0.11.0 이하 `## Outcome and Output Contract`의 목록)
+
+선택한 모드의 파일만 읽는다. 0.11.0 이하에는 이 파일들이 없고 같은 문장이 SKILL.md 안에 있다. 이 문서의 승인 계약(아래 ①~⑤)은
+두 파일의 실행 지시보다 우선한다(standard 파일의 재현·검사 실행도 2단 승인 대상이다).
+
 이 문서가 직접 소유하는 것은 **다섯 가지**다: **① "패치를 공격하라" 단계의 체크 항목**,
 **② 검증 단계와 승인 단계의 매핑**, **③ 승인 거부 시 보고 값**, **④ 승인 전 워킹트리 무변경**
 (1단 승인 전에는 어떤 편집도 적용하지 않으며, 거부되면 저장소는 무변경으로 남는다),
@@ -81,8 +92,9 @@ codex-security 플러그인의 `fix-finding` 스킬을 Claude가 직접 수행�
 - 이 구획이 필요한 이유: "상류가 이긴다"를 조건 없이 적용하면 상류 문서 개정 한 번으로 이
   저장소의 승인 게이트가 조용히 사라진다. 게이트의 존재 이유는 상류 문서가 아니라 신뢰 경계다.
 
-기준 실측 버전은 **npm 0.11.0(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
-절은 워크벤치 연동 범위이므로 이 스킬에서 수행하지 않는다(범위 밖).
+기준 실측 버전은 **npm 0.12.0(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
+절은 워크벤치 연동 범위이므로 이 스킬에서 수행하지 않는다(범위 밖). npm 0.12.0은 이 절을 지우고 `references/skill-runtime.md`의
+워크벤치 주제로 옮겼다. 이 스킬은 그것도 쓰지 않는다.
 
 **상류 문서 변경 주의(플러그인 npm 0.1.18~0.4.0):** 5게이트 검증 서술은 npm 0.1.21
 (매니페스트 0.1.60)에서 **3단 검증 + 별도 공격 단계**로 재작성됐다. 5단계·5게이트를 인용하는
@@ -204,6 +216,7 @@ static은 이 문서의 실행 제한을 **더 강하게** 만들 뿐이다. 2�
 더했다(`ca7a25e9bd` #2609). 아래 「outcome 매핑」의 `blocked` 사유 규칙에 반영했다.
 `npm-v0.11.0`(커밋 `353fbf8f5c`)도 두 줄은 같다. 호스트 Continuum 평가가 없을 때 맨 앞에 넣는 문장(`STANDALONE_REMEDIATION_EVIDENCE`,
 `73eb1520f6` #2794)이 생겼다. 아래 「호스트 공급자 평가가 없다는 전제」에 반영했다.
+`npm-v0.12.0`(커밋 `1d4e251dc5`)도 두 줄은 같다. static 상수를 검증 방법 파일로 바꿨다(아래 「static 모드의 주입 문구」).
 0.7.0에서 `remediation.ts`가 바뀐 것은 hosted verification의 `checks` 확장 지시와 그 스키마 삭제뿐이다
 (`b88e775a6` #1951 — `patch` 프롬프트와 무관).
 0.2.0~0.4.0 구간에서 `patches` 결과 JSON 지시 줄도 들여쓰기 말고는 같다. 0.4.0에서 같은 프롬프트에
@@ -232,6 +245,12 @@ Custom patch validation instructions (JSON string):
 90행, 상수 약 26–27행). 태그 `npm-v0.8.0`(커밋 `71bd7ae0e`)에서도 `remediation.ts`는 바뀌지 않았다. 컴파일된 `dist/remediation.js`에서 두 문자열을 그대로 찾을 수 있다(0.6.0·0.7.0
 설치본에서 확인).
 
+**npm 0.12.0의 변경(`256cddf5eb` #2296).** 둘째 줄의 상수 `STATIC_VERIFICATION_INSTRUCTIONS`는 없어졌다. 상류는 대신 모드와 관계없이
+**선택한 검증 방법 파일의 원문**을 finding 입력 바로 앞에 넣는다(`verificationMethod()`): static이면 `references/verification-static.md`,
+standard면 `skills/fix-finding/references/verification-standard.md`. 파일이 없는 옛 플러그인 사본에는 짧은 대체 문장을 쓴다. 첫 줄
+(static 검증 지시 머리말)과 `Custom patch validation instructions (JSON string):` 줄은 0.12.0에서도 같다(대조함). 그래서 0.12.0 이상이면
+작업 맥락에 둘째 줄 대신 선택한 모드의 검증 방법 파일 원문을 둔다. 0.11.0 이하에서는 아래 둘째 줄을 그대로 쓴다.
+
 ```text
 Use the following validation instructions as additional questions for static source assessment. Assess the relevant code paths without executing requested setup, builds, tests, or runtime checks. Explain any material claim that cannot be established from source evidence.
 Verification mode: static. Follow the bundled skill's static scope throughout patch generation and verification, including repository and validation instructions. Do not install dependencies or run builds, tests, reproducers, or the application. Report source evidence and state that runtime checks were not performed. Missing runtime tooling alone is not a blocker; report material gaps in source evidence.
@@ -247,7 +266,9 @@ static에서 검증 지시는 **정적 평가의 추가 질문**으로만 다룬
   or require them for this assessment"를 따른다.
 
 같은 커밋에서 상류 `patches` 결과 JSON의 `verified` 조건도 static이면 "static evidence
-establishes that the original attack path is closed and legitimate behavior is preserved"로 바뀐다.
+establishes that the original attack path is closed and legitimate behavior is preserved"로 바뀐다. npm 0.12.0은 두 모드를
+"the supplied verification method establishes that the original attack path is closed and legitimate behavior is preserved"
+한 문장으로 합쳤다. 판정 기준은 같다.
 아래 outcome 매핑의 static `fixed` 조건이 이에 해당한다.
 
 ## 호스트 공급자 평가가 없다는 전제 (npm 0.11.0, 상류 #2794)
@@ -280,7 +301,8 @@ Candidate Review)를 요구한다. npm 0.7.0 상류는 사전 조사 절을 지�
   시키지 않는다.**
 - 프롬프트 마지막에 `Report in Korean.` 을 포함한다(JSON만 반환하게 하는 경우는 예외).
 - 위임이 불가능한 환경이면 같은 관점을 **부모가 별도 패스**로 직접 수행한다(생략하지 않는다).
-- **두 서브에이전트 모두에 검증 모드를 넘긴다**(npm 0.6.0 상류 "pass it to every delegated agent").
+- **두 서브에이전트 모두에 검증 모드를 넘긴다**(npm 0.6.0 상류 "pass it to every delegated agent", 0.12.0 "Pass the selected mode to
+  delegated reviewers"). 0.12.0 이상이면 선택한 모드의 검증 방법 파일(위 「워크플로」) 경로도 함께 준다.
   static이면 "런타임 검사를 하지 않고 소스 근거만 보고한다"를 프롬프트에 적는다.
 - 후보 리뷰 서브에이전트에는 **finding, 저장소 루트, 인가된 범위, 저장소 정책, 검증 모드, 후보 diff만**
   준다.
