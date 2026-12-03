@@ -1843,3 +1843,30 @@ npm 0.11.0(태그 빌드)과 0.10.1 모두 `repro-u8`이 exit 1(OK 244, FAIL 93)
 FAIL·SKIP·NOTE 0이다. Node v24.22.3. npm 0.10.0에서도 `repro-u8`이 exit 0(OK 336)이다(8문단 변형 경로).
 
 종단간 스모크 테스트는 하지 않았다. 바뀐 실행 코드는 classify-severity의 지시부 대조뿐이고 `repro-u8`이 prepare·apply로 검증한다. patch·verify-fix 변경은 모델 지시다.
+
+## 부록 — npm 0.12.0(매니페스트 0.1.95) 재실측 (2026-12-03)
+
+기준선을 npm 0.11.0에서 상류 태그 `npm-v0.12.0`(커밋 `1d4e251dc5`)으로 올리면서 재실측한 결과다. 상세는 `docs/plans/2026-12-03-1200-chore-codex-security-0120-alignment.md`다. 0.12.0·0.11.0은 npm 게시본을 설치했다.
+
+### 정합 작업 전 (수정 전 스킬 v0.11.0, npm 0.12.0)
+
+`repro-u4`가 exit 1(OK 86, FAIL 2와 A 블록 출력의 `KeyError: 'sealedAt'`)이었다. H3는 `sealedAt` 삭제(#2733), M은 `core-scan.md`가 새로 링크한 `security-guidance.md`다. `repro-u1`(96)·`repro-u7`(73)·`repro-u5`(714)·`repro-u8`(336)는 통과했고 `repro-u3` 요약은 0.11.0과 같았다. 스킬이 쓰는 dist 멤버 33개는 모두 있다.
+
+### 정합 작업 뒤 재검증
+
+| 스크립트 | npm 0.12.0 | npm 0.11.0 | npm 0.10.1 |
+| --- | --- | --- | --- |
+| `repro-u4.sh` | exit 0, OK 95 | exit 0, OK 90 | exit 0, OK 90 |
+| `repro-u1-search-command.sh` | exit 0, OK 96 | 같음 | 같음 |
+| `repro-u7-coverage-recovery.sh` | exit 0, OK 73 | 같음 | 같음 |
+| `repro-u5-match-validator.sh` | exit 0, OK 714 | 같음 | 같음 |
+| `repro-u8-policy-severity.sh` | exit 0, OK 336 | 같음 | 같음 |
+| `repro-u3.sh` 요약 | S5 0, S6 0, S9 1, S9b 0 | 같음 | 같음 |
+
+FAIL·SKIP·NOTE 0이다. `repro-u4` 수치 차이는 M 블록이 확인하는 링크 수다(0.12.0은 fix-finding·verify-fix 링크가 더 있다).
+
+### 인벤토리 비교 (네이티브 애드온 삭제 #2922)
+
+0.12.0 Node 인벤토리 헬퍼(`generate-in-scope-files`)의 출력을 0.10.1과 바이트 단위로 비교했다. 전체 인벤토리(이 저장소 73개, 상류 저장소 1499개)와 diff 인벤토리(local-patch, 14개)가 모두 같다. 0.11.0 소스 finalizer로 봉인해 `sealedAt`이 남은 번들을 0.12.0 검증기가 통과시켰다.
+
+종단간 스모크 테스트는 하지 않았다. 바뀐 실행 경로(인벤토리·finalizer·검증기)는 위 비교와 `repro-u4`·`repro-u3`·`repro-u7`이 실행으로 확인했고, 나머지 변경은 모델 지시 문서다.
