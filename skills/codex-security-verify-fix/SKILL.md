@@ -13,7 +13,7 @@ description: >-
 # codex-security-verify-fix — 수정 검증 (읽기 전용)
 
 codex-security 플러그인의 `verify-fix` 스킬을 Claude가 직접 수행한다. 기준 실측 버전은
-**npm 0.11.0(매니페스트 0.1.95)**다. 입력으로 받은 각 finding이 **현재 체크아웃에서 실제로
+**npm 0.12.0(매니페스트 0.1.95)**다. 입력으로 받은 각 finding이 **현재 체크아웃에서 실제로
 수정됐는지**만 판정한다. 이 스킬은 **저장소를 절대 변경하지 않는다** — 수정·패치 적용이 필요하면
 `codex-security-patch`로 넘긴다.
 
@@ -37,7 +37,8 @@ fix(skill): allow readable interactive verification results)가 결과 계약을
 머리말과 판정 열거형은 같다. 0.10.0은 `skills/verify-fix/`를 바꾸지 않았고 `remediation.ts`에는 patch 쪽 `blocked` 사유 문단만 더했다. 0.11.0은 `skills/verify-fix/`에 `continuumAssessment` 문단을, `remediation.ts`에
 호스트 평가가 없을 때의 머리 문장을 더했다. 아래 「판정 방법」에 반영했다). 대화형이면 읽기 쉬운 Markdown을 쓰고, 호출자가 JSON이나 자동화 결과 계약을 요구할 때만
 JSON 객체 1개를 낸다("CLI verification workflows explicitly request this contract"). 판정 열거형과 근거
-요건은 두 형식에서 같다. `## When to Use`의 "JSON 결과 계약을 적용하지 않고" 문구도 이에 맞춰 빠졌다.
+요건은 두 형식에서 같다. npm 0.12.0(#2296)은 이 문장과 JSON 예시를 `skills/verify-fix/references/json-result.md`로 옮기고,
+CLI는 그 파일 원문을 프롬프트에 넣는다. 형태(`results[].id`·`status`·`evidence`)는 같다. `## When to Use`의 "JSON 결과 계약을 적용하지 않고" 문구도 이에 맞춰 빠졌다.
 같은 구간에 `remediation.ts`에서 hosted verification 전용 `checks` 확장(검사 배열)이 지워졌다(`b88e775a6`
 #1951 — CLI 판정 계약 `id`·`status`·`evidence`로 통일). 이 스킬의 결과 계약은 원래 그 세 필드라 바뀌지
 않는다. 머리말 줄, 검증 모드 문단, 워크플로, `references/static-finding-assessment.md`는 그대로다.
@@ -64,9 +65,15 @@ fix-finding과 달리 `artifact-storage.md`를 읽으라는 줄은 없다. 따�
 "정적 검증", `--static`, `--verification-mode static`). 실행 승인 거부나 도구 부재를 static 요청으로
 해석하지 않는다. 모호하면 묻는다. 모드는 시작 고지에 적고 끝까지 유지한다.
 
-- **상류 지원 확인.** 상류 `skills/verify-fix/SKILL.md`에 `verificationMode: static` 문단이 없으면(npm
+- **상류 지원 확인.** 상류 `skills/verify-fix/SKILL.md`에 `verificationMode: static` 문단이 있거나(npm 0.6.0~0.11.0)
+  `references/verification-static.md` 파일이 있으면(npm 0.12.0부터) static을 지원한다. 0.12.0은 SKILL.md에서 그 문구를 지우고
+  "[static verification](../../references/verification-static.md)" 링크로 바꿨으므로 문구만 보면 안 된다. 둘 다 없으면(npm
   0.5.1 이하 사본) static을 지원하지 않는다고 알리고, standard로만 진행할지 묻는다. 답이 없으면
   진행하지 않는다.
+- **검증 방법 파일(npm 0.12.0부터, 상류 #2296).** 상류가 모드별 절차를 파일로 옮겼다. 파일이 있으면 선택한 모드의 파일을 읽는다.
+  standard는 `skills/verify-fix/references/verification-standard.md`(저장소를 바꾸지 않을 때만 재현·회귀 검사, 못 돌린 필수 검사는 증명
+  공백), static은 `references/verification-static.md`다. 상류 CLI는 이 파일 원문을 finding 앞에 넣는다(`verificationMethod()`).
+  이 문서의 실행 승인 규칙이 두 파일의 실행 지시보다 우선한다.
 - **standard**: 아래 워크플로와 실행 승인 규칙 그대로다.
 - **static**: 상류 원문대로 현재 소스와 diff, 원래 익스플로잇 경로와 그럴듯한 우회, 호출자와 기존
   테스트를 **소스로** 읽어 확인한 정상 동작을 평가한다. 의존성 설치·빌드·테스트·재현기·애플리케이션
