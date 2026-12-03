@@ -57,6 +57,9 @@ status: done
     "지원 안 됨"으로 잘못 알렸을 것이다. 이제 문구 또는 `references/verification-static.md` 파일로 판별한다. 검증 방법 파일과 `json-result.md`를
     적었다.
   - scan: `security-guidance.md`를 읽지 않는 이유(0단계에서 같은 헬퍼로 정책 해결), validation·attack-path 절 삭제를 적었다.
+  - scan: 0.12.0 `scan-artifacts.md`가 compact `validation`·`attack_path` 필드 정의를 지웠다(스킬은 이것을 권위로 불렀다). 권위를
+    `schemas/tools/candidate-validations.schema.json`(`validationRecord`)·`candidate-attack-paths.schema.json`(결정별 형상)으로 옮기고
+    `decision`↔`severity` 규칙과 열거값을 본문에 적었다. 필드·열거값이 스킬 목록과 같음을 대조했다. 순서 있는 결과 매핑은 `final-report.md`에 그대로 있다.
   - diff-scan·validate: 재대조 메모.
 - 재발 방지: `repro-u4` M 블록을 넓혔다. `core-scan.md`→스캔, `skills/fix-finding/SKILL.md`→patch, `skills/verify-fix/SKILL.md`→verify-fix 짝마다
   상류가 링크한 문서를 스킬이 언급하는지 본다. 수정 전 문서로 돌리면 0.12.0 소스에서 8건 실패한다.
