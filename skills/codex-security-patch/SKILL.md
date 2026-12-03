@@ -92,7 +92,7 @@ codex-security 플러그인의 `fix-finding` 스킬을 Claude가 직접 수행�
 - 이 구획이 필요한 이유: "상류가 이긴다"를 조건 없이 적용하면 상류 문서 개정 한 번으로 이
   저장소의 승인 게이트가 조용히 사라진다. 게이트의 존재 이유는 상류 문서가 아니라 신뢰 경계다.
 
-기준 실측 버전은 **npm 0.12.0(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
+기준 실측 버전은 **npm 0.12.1(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
 절은 워크벤치 연동 범위이므로 이 스킬에서 수행하지 않는다(범위 밖). npm 0.12.0은 이 절을 지우고 `references/skill-runtime.md`의
 워크벤치 주제로 옮겼다. 이 스킬은 그것도 쓰지 않는다.
 

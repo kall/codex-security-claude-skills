@@ -1,7 +1,7 @@
 // classify_severity.mjs — codex-security-classify-severity 스킬의 결정론 부분.
 // 서브에이전트 판정(finding × 리뷰 횟수만큼)과 사용자 보고는 부모 세션이 한다.
 //
-// 상류 `codex-security classify-severity`(기준 npm 0.12.0 — 계약은 0.6.0 과 같음, 0.2.0~0.5.1 도 지원)를 **상류 dist 함수 그대로** 돌린다.
+// 상류 `codex-security classify-severity`(기준 npm 0.12.1 — 계약은 0.6.0 과 같음, 0.2.0~0.5.1 도 지원)를 **상류 dist 함수 그대로** 돌린다.
 // 모델 호출 자리(runReadOnlyCodex → startReadOnlyCodexThread 의 `options.codex`)에만 가짜 Codex 를 넣는다.
 //   근거(주입 가능성): sdk/typescript/src/classify-severity.ts
 //     36행  ClassifySeverityOptions.codex ("@internal Test client for the shared read-only runtime")
@@ -282,7 +282,7 @@ function parseUpstreamPrompt(input) {
   const dataLine = cut < 0 ? input : input.slice(cut + 2);
   if (!UPSTREAM_INSTRUCTION_TEXTS.includes(instructions)) {
     throw new GatewayError(
-      "상류 분류 프롬프트의 지시부가 이 스킬이 고정한 영문 리터럴(npm-v0.1.29~v0.10.0 8문단, v0.10.1~v0.12.0 9문단) 어느 것과도 다르다. 상류가 바뀌었다 — " +
+      "상류 분류 프롬프트의 지시부가 이 스킬이 고정한 영문 리터럴(npm-v0.1.29~v0.10.0 8문단, v0.10.1~v0.12.1 9문단) 어느 것과도 다르다. 상류가 바뀌었다 — " +
         "신뢰 구획에 들어갈 문장을 다시 검토하기 전에는 진행하지 않는다. classify_severity.mjs 의 " +
         "UPSTREAM_CLASSIFY_INSTRUCTION_VARIANTS 출처 주석을 따라 상류 classify-severity.ts 를 다시 대조하라.",
       { upstreamPromptDrift: true },
@@ -548,7 +548,7 @@ async function severityContract(sdkDist) {
   if (hasDefaultRubric !== (runsSchema !== null)) {
     throw new GatewayError(
       "설치된 상류 dist 의 심각도 계약을 판별할 수 없다(기본 루브릭 모듈과 classificationRunsSchema 중 하나만 있다). " +
-        "이 스킬이 검토한 npm 0.2.0~0.12.0 설치본으로 다시 실행하라.",
+        "이 스킬이 검토한 npm 0.2.0~0.12.1 설치본으로 다시 실행하라.",
     );
   }
   if (!hasDefaultRubric) return { reviews: false, defaultRubric: null, runsSchema: null };

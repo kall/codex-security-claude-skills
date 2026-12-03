@@ -1870,3 +1870,20 @@ FAIL·SKIP·NOTE 0이다. `repro-u4` 수치 차이는 M 블록이 확인하는 �
 0.12.0 Node 인벤토리 헬퍼(`generate-in-scope-files`)의 출력을 0.10.1과 바이트 단위로 비교했다. 전체 인벤토리(이 저장소 73개, 상류 저장소 1499개)와 diff 인벤토리(local-patch, 14개)가 모두 같다. 0.11.0 소스 finalizer로 봉인해 `sealedAt`이 남은 번들을 0.12.0 검증기가 통과시켰다.
 
 종단간 스모크 테스트는 하지 않았다. 바뀐 실행 경로(인벤토리·finalizer·검증기)는 위 비교와 `repro-u4`·`repro-u3`·`repro-u7`이 실행으로 확인했고, 나머지 변경은 모델 지시 문서다.
+
+## 부록 — npm 0.12.1(매니페스트 0.1.95) 재실측 (2026-12-04)
+
+기준선을 npm 0.12.0에서 상류 태그 `npm-v0.12.1`(커밋 `ae56ef0606`)으로 올리면서 재실측한 결과다. 상세는 `docs/plans/2026-12-04-1000-chore-codex-security-0121-alignment.md`다. 네 버전 모두 npm 게시본을 격리 설치했다.
+
+수정 전 스킬(v0.12.0)도 0.12.1에서 아래와 같은 수치로 모두 통과했다. 이번 변경은 기준 버전 표기뿐이다.
+
+| 스크립트 | npm 0.12.1 | npm 0.12.0 | npm 0.11.0 | npm 0.10.1 |
+| --- | --- | --- | --- | --- |
+| `repro-u4.sh` | exit 0, OK 95 | exit 0, OK 95 | exit 0, OK 90 | exit 0, OK 90 |
+| `repro-u1-search-command.sh` | exit 0, OK 96 | 같음 | 같음 | 같음 |
+| `repro-u7-coverage-recovery.sh` | exit 0, OK 73 | 같음 | 같음 | 같음 |
+| `repro-u5-match-validator.sh` | exit 0, OK 714 | 같음 | 같음 | 같음 |
+| `repro-u8-policy-severity.sh` | exit 0, OK 336 | 같음 | 같음 | 같음 |
+| `repro-u3.sh` 요약 | S5 0, S6 0, S9 1, S9b 0 | 같음 | 같음 | 같음 |
+
+FAIL·SKIP·NOTE 0이다. 종단간 스모크 테스트는 하지 않았다. 0.12.1에서 바뀐 플러그인 파일은 hosted 스캔 초안 바인딩 스크립트뿐이고 이 스킬들은 그 경로를 쓰지 않는다.
