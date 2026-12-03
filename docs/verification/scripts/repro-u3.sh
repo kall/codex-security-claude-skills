@@ -383,7 +383,7 @@ import json,sqlite3
 s=json.load(open('$SCAN/scan-manifest.json'))['scan']
 row=sqlite3.connect('$OUT/state/workbench.sqlite3').execute(
     'SELECT started_at, completed_at FROM scans WHERE id=?', ('$SCAN_ID',)).fetchone()
-print('manifest startedAt/completedAt/sealedAt =', s['startedAt'], s['completedAt'], s['sealedAt'])
+print('manifest startedAt/completedAt/sealedAt =', s['startedAt'], s['completedAt'], s.get('sealedAt', '(없음: npm 0.12.0+)'))
 print('DB       started_at/completed_at        =', row[0], row[1])
 print('=> 봉인 초안의 타임스탬프가 DB 값으로 덮이지 않음:', s['startedAt'] != row[0])
 " | tee -a "$LOG"

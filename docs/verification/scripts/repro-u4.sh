@@ -103,7 +103,8 @@ d = pathlib.Path(sys.argv[1])
 scan = json.loads((d / "scan-manifest.json").read_text())["scan"]
 print("documentType:", json.loads((d / "scan-manifest.json").read_text())["documentType"])
 print("status:", scan["status"], "| startedAt:", scan["startedAt"])
-print("completedAt == sealedAt:", scan["completedAt"] == scan["sealedAt"], scan["sealedAt"])
+# npm 0.12.0(#2733)부터 봉인 매니페스트에 sealedAt 이 없다. 있으면(0.11.0 이하) completedAt 과 같아야 한다.
+print("completedAt == sealedAt:", scan["completedAt"] == scan["sealedAt"], scan["sealedAt"]) if "sealedAt" in scan else print("sealedAt: (npm 0.12.0+ 봉인 — 필드 없음)")
 print("artifacts:", [a["path"] for a in scan["artifacts"]])
 f = json.loads((d / "findings.json").read_text())["findings"][0]
 print("findingId:", f["findingId"])
@@ -203,7 +204,7 @@ expect_exit 2 "$?" "E finalize (실패 기대)"
 #   deferred 0건 + needs_follow_up surface -> invocations 없음(SARIF 만으로는 불완전을 모름)
 #
 # 어느 형상인지는 버전 문자열이 아니라 플러그인 스키마로 고른다(매니페스트 버전은
-# npm 0.1.26~0.11.0 이 모두 0.1.95 다). 스킬 bootstrap 의 coverageCompleteness 와 같은 축이다.
+# npm 0.1.26~0.12.0 이 모두 0.1.95 다). 스킬 bootstrap 의 coverageCompleteness 와 같은 축이다.
 # ---------------------------------------------------------------------------
 step "F. SARIF 성공 판정 형상 (완전 / deferred 있음 / deferred 없는 불완전)"
 COVERAGE_COMPLETENESS="$(PY -c 'import json,sys
@@ -628,16 +629,20 @@ h_rc=$?
 expect_exit 0 "$h_rc" "H2 finalize (unsealed scan.artifacts: [] 봉인 성공 기대)"
 [ "$h_rc" != "0" ] && sed 's/^/     /' "$RUN/scan-h.out"
 if [ "$h_rc" = "0" ]; then
-  PY - "$SCAN/scan-manifest.json" <<'EOF'
+  PY - "$SCAN/scan-manifest.json" "$PLUGIN/schemas/scan-manifest.schema.json" <<'EOF'
 import json, sys
 scan = json.loads(open(sys.argv[1]).read())["scan"]
 paths = sorted(a.get("path") for a in scan.get("artifacts") or [])
 # 기대 집합은 손으로 열거한다. 빈 배열을 쓰지 않은 A 블록의 봉인 결과와 같다.
 expected = ["coverage.json", "findings.json"]
-if scan.get("sealedAt") and paths == expected:
-    print(f"OK   H3: 봉인 후 finalizer 가 artifacts 를 다시 채움 {paths}")
+# 봉인 시각 필드: 사본의 매니페스트 스키마로 고른다. npm 0.12.0(#2733)은 sealedAt 을 스키마와 봉인에서 지웠다.
+schema = json.loads(open(sys.argv[2]).read())
+props = json.dumps(schema)
+seal_ok = bool(scan.get("sealedAt")) if '"sealedAt"' in props else "sealedAt" not in scan
+if seal_ok and paths == expected:
+    print(f"OK   H3: 봉인 후 finalizer 가 artifacts 를 다시 채움 {paths} (sealedAt {'있음' if 'sealedAt' in scan else '없음 — 0.12.0+ 계약'})")
 else:
-    print(f"FAIL H3: 봉인 매니페스트의 artifacts 가 기대 {expected} 와 다르거나 sealedAt 이 없습니다: {paths}")
+    print(f"FAIL H3: 봉인 매니페스트의 artifacts 가 기대 {expected} 와 다르거나 봉인 시각 필드가 사본 스키마와 다릅니다: {paths}, sealedAt={scan.get('sealedAt')!r}")
     raise SystemExit(1)
 EOF
   [ "$?" = "0" ] || FAILED=$((FAILED + 1))
@@ -1267,26 +1272,35 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# M. 상류 core-scan.md 가 링크하는 문서를 스캔 스킬이 모두 다루는가 (npm 0.10.0 교훈)
-#    0.10.0 은 core-scan.md 의 점검 목록을 baseline-auditor.md 등 별도 파일로 옮겼다. 스킬은 core-scan.md 를
-#    런타임에 읽는 단일 에이전트라, 링크된 문서를 읽기 목록에 넣지 않으면 점검 항목을 조용히 잃는다. 자기채점의
-#    다른 블록은 이 손실을 잡지 못했다. 여기서는 링크된 .md 파일 이름이 스캔 SKILL.md 에 하나도 없으면 실패한다.
+# M. 상류 문서가 링크하는 문서를 대응하는 스킬이 모두 다루는가 (npm 0.10.0·0.12.0 교훈)
+#    0.10.0 은 core-scan.md 의 점검 목록을 baseline-auditor.md 등 별도 파일로 옮겼다. 0.12.0(#2296)은 fix-finding·
+#    verify-fix 의 검증 절차와 결과 계약을 references 파일로 옮겼다. 스킬은 상류 문서를 런타임에 읽으므로, 링크된
+#    문서를 읽기 목록에 넣지 않으면 그 내용을 조용히 잃는다. 자기채점의 다른 블록은 이 손실을 잡지 못했다.
+#    여기서는 상류 문서가 링크한 .md 파일 이름이 대응하는 스킬 SKILL.md 에 하나도 없으면 실패한다.
+#    짝: references/core-scan.md → 스캔, skills/fix-finding/SKILL.md → patch, skills/verify-fix/SKILL.md → verify-fix
 # ---------------------------------------------------------------------------
-step "M. core-scan.md 링크 문서와 스캔 스킬 읽기 목록"
-SCAN_SKILL_MD="${CODEX_SECURITY_SCAN_SKILL_MD:-$WORK/../../../skills/codex-security-scan/SKILL.md}"
-if [ ! -f "$SCAN_SKILL_MD" ] || [ ! -f "$PLUGIN/references/core-scan.md" ]; then
-  skip "M: 스캔 SKILL.md 또는 상류 references/core-scan.md 가 없습니다"
-else
-  M_LINKS="$(grep -oE '\]\([^)#]+\.md\)' "$PLUGIN/references/core-scan.md" | sed -E 's/^\]\((.*)\)$/\1/' | sed -E 's#.*/##' | sort -u)"
-  for m_doc in $M_LINKS; do
-    if grep -qF "$m_doc" "$SCAN_SKILL_MD"; then
-      ok "M core-scan.md 링크 $m_doc 를 스캔 SKILL.md 가 다룬다"
+step "M. 상류 링크 문서와 스킬 읽기 목록"
+SKILLS_ROOT="$WORK/../../../skills"
+SCAN_SKILL_MD="${CODEX_SECURITY_SCAN_SKILL_MD:-$SKILLS_ROOT/codex-security-scan/SKILL.md}"
+m_check() { # m_check <상류 문서 상대 경로> <스킬 SKILL.md> <스킬 이름>
+  local up="$PLUGIN/$1" ours="$2" name="$3" links m_doc
+  if [ ! -f "$ours" ] || [ ! -f "$up" ]; then
+    skip "M: $name SKILL.md 또는 상류 $1 이 없습니다"
+    return
+  fi
+  links="$(grep -oE '\]\([^)#]+\.md\)' "$up" | sed -E 's/^\]\((.*)\)$/\1/' | sed -E 's#.*/##' | sort -u)"
+  for m_doc in $links; do
+    if grep -qF "$m_doc" "$ours"; then
+      ok "M $1 링크 $m_doc 를 $name SKILL.md 가 다룬다"
     else
-      bad "M core-scan.md 가 링크한 $m_doc 를 스캔 SKILL.md 가 언급하지 않는다 — 읽기 목록에 넣을지(점검 항목이면 넣는다), 왜 읽지 않는지를 「표준 스캔 워크플로」 첫 문단에 적어라"
+      bad "M $1 이 링크한 $m_doc 를 $name SKILL.md 가 언급하지 않는다 — 읽기 목록에 넣을지, 왜 읽지 않는지를 그 스킬의 상류 문서 목록 문단에 적어라"
     fi
   done
-  [ -n "$M_LINKS" ] || ok "M core-scan.md 에 마크다운 문서 링크가 없다(0.9.1 이하)"
-fi
+  [ -n "$links" ] || ok "M $1 에 마크다운 문서 링크가 없다"
+}
+m_check references/core-scan.md "$SCAN_SKILL_MD" 스캔
+m_check skills/fix-finding/SKILL.md "${CODEX_SECURITY_PATCH_SKILL_MD:-$SKILLS_ROOT/codex-security-patch/SKILL.md}" patch
+m_check skills/verify-fix/SKILL.md "${CODEX_SECURITY_VERIFY_FIX_SKILL_MD:-$SKILLS_ROOT/codex-security-verify-fix/SKILL.md}" verify-fix
 
 printf '\n=== 결과 ===\n'
 if [ "$SKIPPED" -gt 0 ]; then
