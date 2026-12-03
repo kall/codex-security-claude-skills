@@ -114,15 +114,15 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
      대상 저장소 밖의 Git을 고른다(상류 `50b0e186`). 이 변수는 `env -i`로 구성한 자식 환경에 들어가지
      않고, `workbench_glue.py`도 상속값을 지운다(`repro-u7` I18). 상류 SDK도 사용자 값을 쓰지 않는다.
    - **시작 고지**: 선택된 플러그인의 절대 경로, `pluginVersion`, `npmVersion`을 사용자에게 알린다.
-     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.11.0)과 다르면 "플러그인 버전이
+     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.12.0)과 다르면 "플러그인 버전이
      매핑 기준과 다름 — 워크플로 지시가 바뀌었을 수 있음"을 경고한다. 이 값은 매니페스트
-     버전이며 npm 패키지 버전과 다른 축이다(npm 0.11.0 = 매니페스트 0.1.95).
-     `npmVersion`이 `null`이 아니고 `0.11.0`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
+     버전이며 npm 패키지 버전과 다른 축이다(npm 0.12.0 = 매니페스트 0.1.95).
+     `npmVersion`이 `null`이 아니고 `0.12.0`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
      npm 버전을 알 수 없다고만 적는다. `npmVersion`은 고지용이다. 동작 분기는 아래 파일 프로브로 한다.
    - **표기 규약**: 이 저장소의 문서는 두 축을 **항상 이름으로 구분해** 쓴다 — `npm 0.7.0`,
      `매니페스트 0.1.95`. 축 없이 "플러그인 0.1.x"로 쓰지 않는다. 두 축의 숫자 범위가 겹쳐서
      (npm 0.1.20과 매니페스트 0.1.20이 둘 다 존재) 축을 생략하면 어느 쪽인지 알 수 없다.
-   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.11.0은 모두 매니페스트 0.1.95다. 그래서
+   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.12.0은 모두 매니페스트 0.1.95다. 그래서
      이 경고는 이 구간의 버전을 구분하지 못한다. 버전 대신 **파일 존재로 판별한 필드**를 쓴다.
      - npm 0.1.26에는 Node 헬퍼(`securityMdHelper`)가 없어서 3번 정책 해결이 고지와 함께
        건너뛰어진다(`securityMdHelper.available: false`). 헬퍼는 npm 0.1.27부터 있다.
@@ -148,7 +148,7 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
        경로다. 출력 집합과 실패 동작(줄바꿈 경로 exit 2, 빈 스코프는 빈 목록으로 exit 0)은 두 경로가
        같다(`repro-u4.sh` G·I·J 블록, 0.6.0·0.7.0 실측).
 
-     검증된 조합인 npm 0.11.0 설치를 권장한다(npm 게시 전에는 0.10.1). npm 0.10.1 이하도 동작한다(자기채점 스크립트가 0.11.0·0.10.1을
+     검증된 조합인 npm 0.12.0 설치를 권장한다. npm 0.11.0 이하도 동작한다(자기채점 스크립트가 0.12.0·0.11.0·0.10.1을
      모두 검사한다). npm 0.1.32 이하는 0.2.0 기준 검토 때 확인한 경로를 남겨 두었지만 이번에 다시
      검증하지 않았다. 버전별 동작은 해당 절에 적었다.
    - **후보 정규화 확인**: `candidateNormalizer.available`이 `false`이면 **중단**한다. 후보가 1건이라도
@@ -232,7 +232,9 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
 - **R6 금지 필드**: 다음은 finalizer가 파생·소유하므로 draft에 **절대 작성하지 않는다** —
   `findingId`, `occurrenceId`, `fingerprints`, `sealedAt`, `artifacts`, `documentType`,
   `schemaVersion`, `scan.status`, `coverageRef`, `findingsRef`. `scan-manifest.json`은
-  `scan.sealedAt`·`scan.artifacts`가 **없는 unsealed draft**로 쓴다.
+  `scan.sealedAt`·`scan.artifacts`가 **없는 unsealed draft**로 쓴다. npm 0.12.0(#2733)부터는 finalizer도 `sealedAt`을 쓰지 않고
+  스키마에서도 지웠다(봉인 시각은 `completedAt`과 artifact digest로 남는다). 0.11.0 이하가 봉인해 `sealedAt`이 남은 옛 번들도
+  0.12.0 검증기가 받는다(실측).
   npm 0.1.29 finalizer는 unsealed draft의 `scan.artifacts: []`를 지우고 봉인한다(`repro-u4.sh` H2).
   이것은 호환성 완화일 뿐이다. 이 스킬은 계속 `scan.artifacts`를 쓰지 않는다.
   (매니페스트 0.1.95의 `scan.status`는 `completed`/`failed`/`canceled`/`interrupted` 열거형이며
@@ -260,8 +262,12 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
 `skills/security-scan/SKILL.md`, `references/core-scan.md`,
 `references/scan-artifacts.md`, `references/final-report.md`, `references/finding-detail-fields.md`.
 npm 0.10.0부터는 `references/baseline-auditor.md`와 `references/focused-investigator.md`도 읽는다(파일이 있을 때만).
-`core-scan.md`가 링크하는 나머지 두 문서는 따로 읽지 않는다. `references/default-severity-rubric.md`는 4단계 attack-path
+`core-scan.md`가 링크하는 나머지 문서는 따로 읽지 않는다. `references/default-severity-rubric.md`는 4단계 attack-path
 `severity-policy.md`가 가리키는 기본 루브릭으로 읽고, `references/validate-scan-findings.md`는 아래 문단처럼 3단계로 대신한다.
+npm 0.12.0의 `core-scan.md`는 정책 해결을 `references/security-guidance.md`(정책 해결기 안내) 링크로 넘기고, 기본 루브릭 링크는
+뺐다(상류 `256cddf5eb` #2296). 이 스킬은 0단계 3번에서 같은 헬퍼(`launch_codex_security_mcp --helper resolve-security-md`, 상류
+`skill-runtime`의 `policy-resolve` 주제와 같은 명령)로 정책을 해결하므로 `security-guidance.md`를 따로 읽지 않는다. 그 문서가 가리키는
+`skill-runtime.md`·`get_codex_security_skill_instructions`(런타임 지시 조회 MCP 도구)도 쓰지 않는다.
 `core-scan.md`가 새 문서를 링크하면 `repro-u4` M 블록이 실패한다. 그 문서를 읽을지 정해 이 문단에 적는다.
 
 **감사 지시의 분리(npm 0.10.0, 매니페스트는 0.1.95 그대로, 상류 `e90a30ac25` #2046).** 상류 `core-scan.md`는 워커 프롬프트 절
@@ -451,19 +457,31 @@ not_applicable, deferred}, `method`, `confidence` ∈ {high, medium, low}, `conf
 상류 validation 스킬의 `### Other phase-based scans` 절(후보별 validation report·receipt, repository-wide·scoped
 closure table, npm 0.7.0)은 **적용하지 않는다.** 이 경로에서는 원장 행의 중첩 `validation` 레코드가 이 단계의 출력
 전부다(Hard Rules "단일 원장").
+npm 0.12.0(#2296)은 validation 스킬에서 `## Scan integration`·`### Compact Workbench Diff`·`### Other phase-based scans` 절을 지웠다.
+compact 계약(MCP 도구 호출과 `rubric` 필수)은 `skills/security-diff-scan/references/compact-phases.md`로, 단계 보고서·receipt 규칙은
+`references/scan-artifacts.md`의 `## Validation (Phase 3) Paths` 절로 옮겨졌다. 이 스킬은 두 곳 모두 읽지 않는다. 판정 규칙은 남은 본문과
+`validation-guidance.md`에 있다. **같은 0.12.0에서 `scan-artifacts.md`의 compact `validation` 필드 정의도 지워졌다.** 필드 정의는
+`schemas/tools/candidate-validations.schema.json`의 `validationRecord`가 맡는다(필수 8개 + 선택 `artifact_paths`·`source`·`control`·`sink`·
+`preconditions`, 위 목록과 같음). 그래서 0.12.0 이상에서는 위 목록과 이 스키마가 권위다. 오탐 피드백은 0.12.0 문서가 "supplied
+false-positive feedback"으로 일반화했다. 이 스킬은 계속 위 경로의 파일을 데이터로 읽는다.
 
 ### 4. Attack Path (compact)
 `<plugin_dir>/skills/attack-path-analysis/SKILL.md`와 `skills/attack-path-analysis/references/severity-policy.md`·
 `skills/attack-path-analysis/references/attack-path-facts.md`를 읽고 **1회** 수행한다. validation과 동일하게
 compact 절은 이제 workbench diff 전용 서술이므로 MCP 도구 호출(`record_candidate_attack_paths`)은 무시하고
 판정 규칙만 따른다(0.7.0 절 이름은 validation과 같은 `### Compact Workbench Diff`). 중첩 레코드 필드 정의는
-`references/scan-artifacts.md`와 아래 목록이 권위다. 대상은 `validation.disposition` ∈
+`references/scan-artifacts.md`와 아래 목록이 권위다. npm 0.12.0은 `scan-artifacts.md`에서 이 정의를 지웠고, `schemas/tools/candidate-attack-paths.schema.json`이
+결정별 형상(`reportableAttackPath`·`ignoredAttackPath`·`deferredAttackPath`)으로 맡는다. 0.12.0 이상에서는 아래 목록과 이 스키마가 권위다. 대상은 `validation.disposition` ∈
 {reportable, deferred}인 행. 진입한 각 행에 중첩 `attack_path` 객체를 붙인다(필드: `decision` ∈
 {reportable, ignore, deferred}, `dataflow`, `reachability`, `counterevidence`, `impact`, `likelihood`,
 `severity`, `severity_rationale`, `change_conditions`, deferred 시 `proof_gap`). `decision`↔`severity`
-정합성 규칙을 지킨다. `ignore` 행도 커버리지 매핑용으로 원장에 유지한다.
+정합성 규칙을 지킨다: `reportable`이면 severity는 `critical`·`high`·`medium`·`low` 중 하나, `ignore`이면 `ignore`, `deferred`이면 잠정
+reportable 심각도나 `unknown`이다. `impact`·`likelihood`는 `high`·`medium`·`low`·`ignore`·`unknown` 중 하나다(0.11.0 이하 `scan-artifacts.md`
+원문, 0.12.0은 위 스키마). `ignore` 행도 커버리지 매핑용으로 원장에 유지한다.
 상류 attack-path 스킬의 `### Other phase-based scans` 절(후보별 report·receipt)도 **적용하지 않는다.** 중첩
-`attack_path` 레코드가 이 단계의 출력 전부다.
+`attack_path` 레코드가 이 단계의 출력 전부다. npm 0.12.0(#2296)은 이 스킬에서도 `## Scan integration` 절을 지우고 compact 계약을
+`security-diff-scan/references/compact-phases.md`로, 보고서 규칙을 `scan-artifacts.md`의 `## Attack-Path Analysis (Phase 4) Paths`로
+옮겼다. 이 스킬은 두 곳을 읽지 않는다.
 
 ### 5. Canonical JSON (unsealed draft 3종)
 `final-report.md`의 **순서 있는 결과 매핑**을 적용한다. npm 0.7.0 `final-report.md`는 이 매핑을 "For compact diff
@@ -572,7 +590,7 @@ npm 0.4.0 `final-report.md`는
    `severity.level`·`confidence.level`·`confidence.rationale`·`taxonomy.category`·`taxonomy.cwe`(근거가
    없으면 빈 배열)·`locations`(1개 이상)·`remediation`·`provenance.source`(이 스킬이 찾은 finding은
    `local_plugin`)다. **`identity`도 필수다**: `{"anchor": "<소문자 slug>"}`(선택 `instance`). 상류 스키마의
-   required 목록에는 없지만 finalizer가 객체를 요구한다(0.7.0~0.11.0 코드, 0.8.1 실측: 빠지면
+   required 목록에는 없지만 finalizer가 객체를 요구한다(0.7.0~0.12.0 코드, 0.8.1 실측: 빠지면
    `finding.identity: expected an object`로 거부).
 3. 각 `explanation`이 "이 단계의 공격자 제어 값 → 다음 호출·상태 → 불변식 보존 또는 위반"의 **연결
    추론**인가. 코드를 다시 읽어주는 문장이 아니다.
