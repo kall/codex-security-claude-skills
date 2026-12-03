@@ -21,7 +21,8 @@ SKILL.md의 prompt-only 절이 정본이다. 이 스킬이 읽는 `skills/threat
 터미널 정본 경로를 계속한다. npm 0.4.0 `skills/security-diff-scan/SKILL.md`는 터미널 절차를 지우고
 MCP가 없으면 "report the blocker; do not author canonical files through a shell"이라고 썼다. npm 0.7.0은
 같은 취지를 "report the blocker without creating a replacement scan or shell-authored canonical files"로
-고쳐 쓴다. 이 문장도 같은 근거로 적용하지 않는다. 0.7.0에서도 diff 인벤토리 도우미(Node 헬퍼)·
+고쳐 쓴다. 이 문장도 같은 근거로 적용하지 않는다. npm 0.12.0(#2296)은 이 문장을 지우고 시작·진행·완료를 "호스트가 준 런타임 지시"
+(`references/skill-runtime.md`의 `diff-scan` 주제, MCP `get_codex_security_skill_instructions`)로 넘겼다. 이 스킬은 그 런타임 지시를 쓰지 않는다. 0.7.0에서도 diff 인벤토리 도우미(Node 헬퍼)·
 finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블록, `repro-u7` I17).
 
 ## 대상 해석 (R8)
@@ -105,7 +106,8 @@ finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블�
    이 두 단계(`make-diff-rank-input` → `copy-deep-review-input`)의 상류 서술은 npm 0.7.0
    `skills/security-scan/references/scan-artifacts-and-ledger.md`의 "Changed-file Worklist" 절이다("Standalone Diff
    Worklists and Artifacts" — 레거시 diff 경로 전용으로 다시 쓰였다). 그 절의 MCP 저장 도구 지시는 P6-KTD8에 따라
-   적용하지 않는다.
+   적용하지 않는다. npm 0.12.0은 그 절의 명령을 `skill-runtime` 주제(`diff-revisions`·`diff-local-patch`·`copy-worklist`)로 옮겼다.
+   상류 POSIX 템플릿(`templates/skill-runtime/posix.md`)의 명령은 위 명령과 같은 헬퍼·인자다(대조함).
    diff 범위 인벤토리(`in_scope_files.txt`)도 **상류 인벤토리 도우미로** 만든다. 0단계 `inScopeInventory.kind`로
    명령을 고른다. Phase 1의 `rg --files` 전체 목록을 쓰면 안 된다(범위가 저장소 전체가 된다):
    ```bash

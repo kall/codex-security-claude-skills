@@ -13,7 +13,7 @@ description: >-
 # codex-security-validate — finding 판정
 
 후보 finding을 검증하고 disposition을 기록한다. 판정 절차는 상류 플러그인 문서를 **읽어서** 따르고,
-이 문서에는 옮겨 적지 않는다. 기준 실측 버전은 **npm 0.11.0(매니페스트 0.1.95)**다.
+이 문서에는 옮겨 적지 않는다. 기준 실측 버전은 **npm 0.12.0(매니페스트 0.1.95)**다.
 
 입력에 따라 두 모드로 나뉜다. 두 모드의 상류 계약이 다르다.
 
@@ -46,6 +46,11 @@ npm 0.8.0(태그 `npm-v0.8.0` = 커밋 `71bd7ae0e9bc859fb8fe9bc4b590b8f8998b19aa
 (`references/standalone-validation.md`·`references/static-finding-assessment.md`·`skills/validation/`·
 `sdk/typescript/src/standalone-validation-prompt.ts` 모두 `git diff npm-v0.7.0 npm-v0.8.0` 비어 있음).
 npm 0.8.1(커밋 `1f2f96d562b98216257e7f7cdacd40c446b97f70`)·0.8.2(커밋 `79ff4bde`)·0.9.1(커밋 `fe1089ab51`)·0.10.0(커밋 `f465432bc4`)·0.10.1·0.11.0(커밋 `353fbf8f5c`)도 이 문서들을 바꾸지 않았다.
+npm 0.12.0(커밋 `1d4e251dc5`, #2296)은 `references/standalone-validation.md` 5단계에서 "Follow a caller-supplied output schema when
+provided; otherwise return a concise readable assessment"를 지우고, `standalone-validation-prompt.ts`가 형식 줄을 프롬프트 끝에 붙이게
+했다(스키마가 있으면 "Return only JSON matching the supplied output schema.", 없으면 "Return a concise readable assessment in prose.").
+아래 5절 출력 규칙이 이미 같은 동작이므로 절차는 바뀌지 않는다. `skills/validation/SKILL.md`는 compact·phase 절을 지웠다(ledger 모드는
+판정 규칙만 쓰므로 영향 없음, 스캔 스킬 3단계 참고).
 
 태그 `npm-v0.7.0` = 커밋 `f05a0b096cc881242ddf34a4d6b3ce0f322f3cf9`에서 대조했다.
 

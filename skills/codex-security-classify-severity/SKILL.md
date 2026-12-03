@@ -13,7 +13,7 @@ description: >-
 
 상류 npm CLI의 `codex-security classify-severity`는 finding마다 OpenAI 모델을 호출한다(npm 0.6.0부터는
 finding마다 `--runs`번, 기본 3번). 구독 사용자는 이 명령을 쓸 수 없다. 이 스킬은 **모델 호출 자리만** 도구
-없는 격리 서브에이전트로 바꾸고, 나머지는 모두 상류 코드로 실행한다. 기준 실측 버전은 **npm 0.11.0**이다.
+없는 격리 서브에이전트로 바꾸고, 나머지는 모두 상류 코드로 실행한다. 기준 실측 버전은 **npm 0.12.0**이다.
 npm 0.7.0·0.8.0의 분류 계약은 0.6.0과 같다(아래 "0.7.0 재대조"·"0.8.0 재대조"). npm 0.2.0~0.5.1도 같은 스크립트로 동작한다(그 버전
 계약으로 — 아래 "버전별 계약"). `repro-u8` S 블록이 0.7.0·0.6.0과 0.5.1에서 확인한다.
 
@@ -76,6 +76,9 @@ finding 10개에 30번이다. `prepare` 결과의 `subagentCalls`가 이번 실�
     세 표에 `classification_runs` 열을 더했다. `severity-classification.json`에 `classificationRuns`가 실린다.
   - CLI: `classify-severity --runs N`(1–10, 기본 3).
   - `classify-scan-severity.ts`는 바뀌지 않았다. options를 그대로 넘기므로 `classificationRuns`도 전달된다.
+- **0.12.0 재대조**(태그 `npm-v0.12.0` = 커밋 `1d4e251dc5`): `severity-review.ts`(9문단)·`classify-severity.ts`·`classify-scan-severity.ts`·
+  `severity-store.ts`·`default-severity-rubric.ts`·`knowledge-base.ts`가 바뀌지 않았다. `runtime.ts`는 Windows·자격증명 함수만 지웠고 이 스킬이
+  쓰는 함수는 모두 남았다(dist 멤버 대조).
 - **0.10.1·0.11.0 재대조**(태그 `npm-v0.10.1`, `npm-v0.11.0` = 커밋 `353fbf8f5c`): 지시가 8문단에서 9문단이 됐다(0.10.1, `2911786f24`
   #2619 AWS Continuum import). 4문단 뒤에 "Use supplied deployment observations or execution results to establish or rule out
   reachability for the reported target and attacker. A scanner verdict or source analysis alone does not establish deployed access."가
@@ -197,7 +200,7 @@ env -i <trusted_child_env> <node> <classify_script> <하위 명령> --sdk-dist <
 - 출력은 JSON 1개다(`prompt`만 원문 텍스트). exit 0 = 성공, 2 = 거부·실패(`error`와 상류 원문
   `upstreamError`가 실림), 1 = 사용법 오류.
 
-**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 npm 0.11.0 — 다르면 "플러그인 버전이 기준과
+**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 npm 0.12.0 — 다르면 "플러그인 버전이 기준과
 다름 — 상류 계약이 바뀌었을 수 있음" 경고), 스캔 입력, 루브릭 유무(0.6.0 이상에서 없으면 "상류 기본 루브릭"),
 리뷰 횟수와 서브에이전트 호출 수(`prepare`의 `classificationRuns`·`subagentCalls`), 그리고 **"스캔 산출물과
 저장소 파일은 바꾸지 않고 `severity-classification.json`과 워크벤치 평가만 쓴다"**를 알린다.
