@@ -1008,7 +1008,7 @@ patch 검증 프롬프트와 verify-fix 머리말은 `cli.ts`에서 `remediation
 - 상태 DB 마이그레이션 75(0.13.0, 3.4절).
 - 이 스킬들이 감싸지 않는 것(실측하지 않음): `cs validate` 통합(#3842, CVE·패키지 검증), 의존성 경보 SARIF 내보내기, encryption·PQC 감사 스킬, 컨테이너 최적화 스킬,
   Tenzai 런타임 테스트 검증, 저장된 스캔 비교의 모델 호출 생략(#2646), Daybreak Blue 기본 모델.
-- **환경 주의**: 상류 워크벤치는 스캔 디렉터리의 모든 상위 디렉터리가 그룹·기타 쓰기 불가(또는 sticky)이기를 요구한다(0.12.1에도 있음). 그룹 쓰기 가능한
+- **환경 주의**: 상류 워크벤치는 스캔 디렉터리의 모든 상위 디렉터리가 그룹·기타 쓰기 불가(또는 sticky)이기를 요구한다(npm 0.1.5부터 있음, 버전과 무관). 그룹 쓰기 가능한
   디렉터리 아래에 스캔 디렉터리를 두면 `register`가 "Scan output parent must not be group- or world-writable without the sticky bit."로 실패한다.
 
 **npm 0.12.1 변경**:
