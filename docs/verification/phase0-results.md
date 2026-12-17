@@ -1913,9 +1913,9 @@ FAIL·SKIP·NOTE 0이다. u7의 I17s·I17t와 u8의 P8f·P8g는 버전마다 기
 
 | 경우 | 결과 |
 | --- | --- |
-| 정상 흐름 | `prepare`의 `policyPaths`가 두 정책을 모두 담았고, architecture 프롬프트의 `guidance` 증거에 두 `## SECURITY.md source:` 절이 들어갔다. `finish` exit 0, 매니페스트 `completed`. 대상 저장소 `git status` 변화 없음 |
+| 정상 흐름 | `prepare`의 `policyPaths`가 두 정책을 모두 담았고, architecture 프롬프트의 `guidance` 증거에 두 `## SECURITY.md source:` 절이 들어갔다. `finish` 결과 `ok: true`, 매니페스트 `completed`. 대상 저장소 `git status` 변화 없음 |
 | 마지막 `save-stage` 뒤 보고 정책 수정 | `finish`가 `policy-changed`로 멈추고 `upstreamError`에 상류 문구 "A nested or reporting SECURITY.md changed after the policy guidance was read. …"가 실렸다. 매니페스트는 `threat_model_ready` 그대로 |
 
 처음 `prepare`는 상태 디렉터리 권한이 775여서 `Scan output parent must not be group- or world-writable without the sticky bit`로 거부됐다. 권한을 755로 줄이자 통과했다. scan·diff-scan 등 나머지 스킬의 스모크는 하지 않았다. 바뀐 결정론 경로(변경·경로 범위 밖 finding 거부)는 `repro-u7` I17s·I17t가 워크벤치 `complete`까지 실행으로 확인한다.
 
-실행 환경 메모: 0.13.0 이상의 workbench는 스캔 디렉터리의 상위 경로 중에 sticky bit 없이 그룹·전체 쓰기가 가능한 디렉터리가 있으면 거부한다. 그래서 테스트할 때는 `TMPDIR`을 권한 700인 디렉터리로 지정했다.
+실행 환경 메모: workbench는(npm 0.1.5부터, 상류 #118, 버전과 무관) 스캔 디렉터리의 상위 경로 중에 sticky bit 없이 그룹·전체 쓰기가 가능한 디렉터리가 있으면 거부한다. 그래서 테스트할 때는 `TMPDIR`을 권한 700인 디렉터리로 지정했다.

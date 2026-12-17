@@ -7,6 +7,7 @@ problem_type: workflow_issue
 component: tooling
 related_components:
   - testing_framework
+last_updated: 2026-12-17
 severity: medium
 applies_when:
   - "상류 codex-security 새 태그에 맞춰 스킬을 정합할 때(정합 1단계, 자기채점 전에)"
@@ -15,6 +16,7 @@ applies_when:
 symptoms:
   - "npm 0.8.2 정합에서 고정 리터럴 원본 11개가 모두 변경 없음이었는데 policy prepare가 TypeError: runtime.requirePrivatePolicyOutputDirectory is not a function으로 멈췄다"
   - "바뀐 함수는 runtime.ts에 있었고, runtime.ts는 docs/releasing.md 7절 대조 목록에 없었다"
+  - "npm 0.14.1 정합에서 import 멤버 33개가 모두 있었는데 policy 프롬프트에서 하위·보고 SECURITY.md 가이던스가 빠졌다(0.13.0 #3496)"
 root_cause: missing_workflow_step
 resolution_type: workflow_improvement
 tags: [codex-security, upstream-alignment, dist-export, api-rename, loadupstream, policy]
@@ -47,7 +49,13 @@ tags: [codex-security, upstream-alignment, dist-export, api-rename, loadupstream
 3. **이름이 같아도 의미가 바뀔 수 있다.** #2120은 이름과 함께 POSIX 검사를 0700에서 소유자 검사로 완화했다. 스킬이 상류 검사에
    기대던 보장(출력 디렉터리 비공개)은 스킬이 직접 다시 검사한다(`requirePrivateDirectory`). 대조에서 이름 변경을 찾으면 상류
    diff로 의미 변화도 읽는다.
-4. **결과의 오탐을 걸러 읽는다.** 아래 스크립트는 `runtime.js` 같은 모듈 이름 문자열도 `runtime.js.js`로 잡는다. 확장자가 붙은 항목은
+4. **멤버가 모두 있어도 책임이 다른 함수로 옮겨질 수 있다.** 스킬이 상류 흐름의 일부 함수만 부르고 나머지를 스스로 이어 붙이면,
+   상류가 그 사이에서 단계를 옮길 때 오류 없이 결과만 달라진다. npm 0.13.0(#3496)은 하위·보고 `## SECURITY.md source:` 절을 붙이는 일을
+   `resolveSecurityPolicyGuidance`에서 `runSecurityPolicyStages`로 옮겼다. `policy_draft.mjs`는 앞 함수만 불렀으므로 0.14.1에서 멤버 대조는
+   통과했지만 가이던스가 경고 없이 빠졌다. `repro-u8`의 가이던스 단언(P4g·P11)이 실패해서 알았다. 그래서 대조 때 스킬이 부르는 함수의
+   diff만 보지 말고, 그 함수를 부르는 상류 호출자(이 경우 `runSecurityPolicyStages`·`api.js`)의 diff도 읽는다. 고친 방식은 상류 단계 함수를
+   가짜 `run()`으로 불러 첫 프롬프트를 포착하는 것이다(`policy_draft.mjs`의 `resolveFullGuidance`). 이 회귀는 `repro-u8` P8f·P8f2·P8g가 고정한다.
+5. **결과의 오탐을 걸러 읽는다.** 아래 스크립트는 `runtime.js` 같은 모듈 이름 문자열도 `runtime.js.js`로 잡는다. 확장자가 붙은 항목은
    무시한다.
 
 ```js

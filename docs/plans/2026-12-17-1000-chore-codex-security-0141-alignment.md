@@ -71,7 +71,7 @@ status: done
 ## 3. 검증 환경 메모
 
 - 그룹 쓰기가 가능한 임시 디렉터리(예: 권한 775) 아래에 두면 상류 워크벤치가 "Scan output parent must not be group- or world-writable without the
-  sticky bit."로 등록을 거부해 `repro-u7`·`repro-u8`·`repro-u5`·`repro-u3`이 대량 실패한다. 이 검사는 0.12.1에도 있다. 자기채점의 `TMPDIR`은 소유자 전용(700)
+  sticky bit."로 등록을 거부해 `repro-u7`·`repro-u8`·`repro-u5`·`repro-u3`이 대량 실패한다. 이 검사는 npm 0.1.5(상류 #118)부터 있어 버전과 무관하다. 자기채점의 `TMPDIR`은 소유자 전용(700)
   디렉터리로 준다. 사용자 스캔 디렉터리도 같은 조건이 필요하다(매뉴얼 "npm 0.13.0~0.14.1 변경" 절).
 
 ## 4. 검증

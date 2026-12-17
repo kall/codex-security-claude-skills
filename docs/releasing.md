@@ -339,8 +339,8 @@ tarball을 교체하지 말고 새 버전을 올린다 — 사용자가 체크�
 
    npm 0.14.1 정합(2026-12-17, 0.13.0·0.14.0 포함)에서는 수정 전 스킬이 `repro-u8`에서 실패했다. 0.13.0(#3496)이 하위·보고 SECURITY.md
    가이던스 조립을 `runSecurityPolicyStages`로 옮겼기 때문이다. policy 헬퍼가 상류 함수로 전체 가이던스를 얻고, 마무리 전에 다시 확인하고,
-   policy 단계 blocked 매니페스트를 쓰도록 고쳤다. `repro-u7`(I17s·I17t)과 `repro-u8`(P8f·P8f2·P8g)에 검사를 더했다. 0.13.0 이상의
-   workbench는 sticky bit 없는 그룹 쓰기 가능 상위 디렉터리를 거부하므로 `TMPDIR`을 권한 700 디렉터리로 두고 실행했다.
+   policy 단계 blocked 매니페스트를 쓰도록 고쳤다. `repro-u7`(I17s·I17t)과 `repro-u8`(P8f·P8f2·P8g)에 검사를 더했다. workbench는
+   sticky bit 없는 그룹 쓰기 가능 상위 디렉터리를 거부하므로(npm 0.1.5부터, 상류 #118) `TMPDIR`을 권한 700 디렉터리로 두고 실행했다.
 
    | 설치본 | 결과 |
    | --- | --- |
