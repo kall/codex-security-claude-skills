@@ -33,6 +33,7 @@ import {
   chmod,
   lstat,
   mkdir,
+  mkdtemp,
   open,
   readFile,
   readdir,
@@ -224,7 +225,70 @@ const UPSTREAM_MESSAGES = {
   gitChanged:
     "Git metadata changed after the security-policy target was resolved. Retry with a stable checkout.",
   missingSupport: (path) => `Installed plugin is missing policy-generation support: ${path}`,
+  nestedChanged:
+    "A nested or reporting SECURITY.md changed after the policy guidance was read. Generate a new draft before writing.",
 };
+
+// ---------------------------------------------------------------------------
+// 정책 가이던스 해결(상류 코드 그대로)
+// ---------------------------------------------------------------------------
+const GUIDANCE_HEADER = "Applicable SECURITY.md guidance follows as JSON-encoded evidence:\n";
+const GUIDANCE_TRAILER = "\nThe host checked these repository policy paths (JSON data): ";
+const GUIDANCE_CAPTURED = Symbol("guidance-captured");
+
+/** npm 0.13.0(d34b89424b #3496)부터 하위·보고 SECURITY.md 절을 runSecurityPolicyStages 안에서 붙인다. */
+function guidanceAppendedInStages(sp) {
+  return (
+    !String(sp.resolveSecurityPolicyGuidance).includes("SECURITY.md source") &&
+    String(sp.runSecurityPolicyStages).includes("SECURITY.md source")
+  );
+}
+
+/**
+ * 상류가 프롬프트에 넣는 가이던스 전체를 상류 코드로 만든다. npm 0.12.x 이하는 resolveSecurityPolicyGuidance 가
+ * 하위·보고 정책 절까지 붙여 돌려준다. 0.13.0부터는 그 함수가 헬퍼 출력만 돌려주고 runSecurityPolicyStages 의
+ * readGuidance() 가 절을 붙인다. 그 절을 읽는 readPolicyEvidence(링크·범위·Git 메타데이터 검사)는 export 되지 않으므로,
+ * 상류 runSecurityPolicyStages 를 가짜 run() 으로 불러 첫 프롬프트에서 가이던스 JSON 을 꺼낸다. 모델은 부르지 않는다.
+ * 상류는 첫 run() 전에 출력 디렉터리에 previous-SECURITY.md 만 쓰므로, 비공개 임시 디렉터리를 주고 바로 지운다.
+ */
+async function resolveFullGuidance(sp, snapshot, pluginRoot, base, scratchParent) {
+  if (!guidanceAppendedInStages(sp)) return base;
+  const scratch = await mkdtemp(join(scratchParent, ".guidance-"));
+  let prompt;
+  try {
+    await sp.runSecurityPolicyStages({
+      target: snapshot.targetObject,
+      snapshot: { previousContent: snapshot.previousContent, inheritedPolicySha256: snapshot.inheritedPolicySha256 },
+      policyPaths: snapshot.policyPaths,
+      gitMetadataPaths: snapshot.gitMetadataPaths,
+      outputDir: scratch,
+      pluginRoot,
+      guidance: base,
+      revision: null,
+      model: "",
+      reasoningEffort: "",
+      pluginVersion: "",
+      signal: new AbortController().signal,
+      run: async (_stage, text) => {
+        prompt = text;
+        throw GUIDANCE_CAPTURED;
+      },
+      cost: () => null,
+    });
+  } catch (error) {
+    if (error !== GUIDANCE_CAPTURED) throw error;
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+  const start = typeof prompt === "string" ? prompt.indexOf(GUIDANCE_HEADER) : -1;
+  const end = start < 0 ? -1 : prompt.indexOf(GUIDANCE_TRAILER, start + GUIDANCE_HEADER.length);
+  if (end < 0) {
+    throw new GatewayError(
+      "상류 runSecurityPolicyStages 프롬프트에서 정책 가이던스를 찾지 못했다. 상류가 바뀌었다 — 이 스킬이 검토한 npm 설치본으로 다시 실행하라.",
+    );
+  }
+  return JSON.parse(prompt.slice(start + GUIDANCE_HEADER.length, end));
+}
 
 // ---------------------------------------------------------------------------
 // 우리 신뢰 구획 문구(영문 — 서브에이전트 프롬프트가 영문이므로)
@@ -852,7 +916,7 @@ async function handlePrepare(args) {
     if (typeof checkPolicyOutputDirectory !== "function") {
       throw new GatewayError(
         "상류 runtime.js 에 정책 출력 디렉터리 검사 함수(preparePolicyOutputDirectory·" +
-          "requirePrivatePolicyOutputDirectory)가 없다. 이 스킬이 검토한 npm 0.2.0~0.12.1 설치본으로 다시 실행하라.",
+          "requirePrivatePolicyOutputDirectory)가 없다. 이 스킬이 검토한 npm 0.2.0~0.14.1 설치본으로 다시 실행하라.",
       );
     }
     await checkPolicyOutputDirectory(outputDir);
@@ -862,7 +926,7 @@ async function handlePrepare(args) {
     await chmod(workDir, 0o700);
     await requirePrivateDirectory(workDir, "작업 디렉터리");
 
-    const guidance = await sp.resolveSecurityPolicyGuidance(
+    const guidanceBase = await sp.resolveSecurityPolicyGuidance(
       snapshot.targetObject,
       pluginRoot,
       process.env,
@@ -870,6 +934,7 @@ async function handlePrepare(args) {
       policyPaths,
       gitMetadataPaths,
     );
+    const guidance = await resolveFullGuidance(sp, snapshot, pluginRoot, guidanceBase, workDir);
     await sp.requireUnchangedSecurityPolicy(
       snapshot.targetObject,
       { previousContent: snapshot.previousContent, inheritedPolicySha256: snapshot.inheritedPolicySha256 },
@@ -903,6 +968,7 @@ async function handlePrepare(args) {
       knowledgeBase,
       allowedReadRoots,
       guidance,
+      guidanceBase,
       policySizeLimit,
     };
     // 우리 프롬프트 상한(MAX_PROMPT_CHARACTERS, Agent 1회 호출 한도) 사전 검사. 상류 한도가 아니다.
@@ -1165,6 +1231,23 @@ async function handleSaveStage(args) {
       saved = projected.path;
       threatModelWarning = projected.warning;
     } else {
+      if (stage === "policy" && result.blockedReason !== null && guidanceAppendedInStages(sp)) {
+        // npm 0.13.0(d34b89424b #3496): policy 단계가 blocked 여도 문서가 있으면 매니페스트를 blocked 로 다시 쓰고
+        // blockedReason·reviewNotes·questions 를 threat_model 단계 메모 뒤에 붙인 뒤 초안을 쓴다.
+        const intermediate = await readJsonFile(join(outputDir, MANIFEST_NAME), "중간 매니페스트");
+        const threatModel = await acceptedResult(workDir, "threat_model");
+        if (typeof intermediate?.createdAt === "string" && Array.isArray(intermediate.reviewNotes) && threatModel) {
+          await saveManifest(
+            outputDir,
+            draftManifest(session, {
+              createdAt: intermediate.createdAt,
+              status: "blocked",
+              threatModelContent: threatModel.markdown,
+              reviewNotes: [...intermediate.reviewNotes, result.blockedReason, ...result.reviewNotes, ...result.questions],
+            }),
+          );
+        }
+      }
       saved = join(outputDir, STAGE_FILES[stage]);
       await writeArtifact(saved, result.markdown);
     }
@@ -1282,6 +1365,41 @@ async function handleFinish(args) {
     changed = UPSTREAM_MESSAGES.gitChanged;
   else if (current.previousPolicySha256 !== session.previousPolicySha256) changed = UPSTREAM_MESSAGES.previousChanged;
   else if (current.inheritedPolicySha256 !== session.inheritedPolicySha256) changed = UPSTREAM_MESSAGES.inheritedChanged;
+  else if (typeof session.guidanceBase === "string") {
+    // npm 0.13.0(#3496): 하위·보고 SECURITY.md 절을 다시 읽어 처음과 다르면 멈춘다. 상류와 같이 헬퍼 출력(첫 절)은
+    // 처음 값을 그대로 두고 나머지 절만 다시 만든다. 0.12.x 이하는 guidanceAppendedInStages 가 거짓이라 건너뛴다.
+    const sp = await loadUpstream(session.sdkDist, "security-policy.js");
+    if (guidanceAppendedInStages(sp)) {
+      // 상류는 처음 받은 policyPaths·gitMetadataPaths 로 다시 읽는다. 다시 읽다가 상류가 거부하면(예: 하위 정책이
+      // Git 메타데이터를 가리키는 링크로 바뀜) 위 스냅샷 재계산 실패와 같은 구조로 멈춘다.
+      let again;
+      try {
+        again = await resolveFullGuidance(
+          sp,
+          { ...current, policyPaths: session.policyPaths, gitMetadataPaths: session.gitMetadataPaths },
+          session.pluginRoot,
+          session.guidanceBase,
+          workDir,
+        );
+      } catch (error) {
+        await removeWorkDir(workDir, outputDir);
+        return {
+          exitCode: 2,
+          payload: {
+            ok: false,
+            status: "recheck-failed",
+            message: "생성 후 SECURITY.md가 바뀜 — 새 초안 필요",
+            error: "마무리 전 하위·보고 정책을 다시 읽지 못했다. 매니페스트를 completed 로 갱신하지 않았다.",
+            upstreamError: `${error?.name ?? "Error"}: ${error?.message ?? String(error)}`,
+            outputDir,
+          },
+        };
+      }
+      // 한계: 상류는 절 배열을 isDeepStrictEqual 로 비교한다. 여기서는 이어 붙인 문자열을 비교한다.
+      // 한 파일 안에 다른 절의 머리글과 본문을 옮겨 넣고 그 파일을 비우는 경우에만 결과가 다르다.
+      if (again !== session.guidance) changed = UPSTREAM_MESSAGES.nestedChanged;
+    }
+  }
   if (changed !== null) {
     await removeWorkDir(workDir, outputDir);
     return {

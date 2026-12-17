@@ -1887,3 +1887,35 @@ FAIL·SKIP·NOTE 0이다. `repro-u4` 수치 차이는 M 블록이 확인하는 �
 | `repro-u3.sh` 요약 | S5 0, S6 0, S9 1, S9b 0 | 같음 | 같음 | 같음 |
 
 FAIL·SKIP·NOTE 0이다. 종단간 스모크 테스트는 하지 않았다. 0.12.1에서 바뀐 플러그인 파일은 hosted 스캔 초안 바인딩 스크립트뿐이고 이 스킬들은 그 경로를 쓰지 않는다.
+
+## 부록 — npm 0.14.1(매니페스트 0.1.95) 재실측 (2026-12-17)
+
+기준선을 npm 0.12.1에서 상류 태그 `npm-v0.14.1`(커밋 `f2de46bd27`)로 올리면서 재실측한 결과다. 0.13.0(`582429da47`)과 0.14.0(`1a9a7881a3`)이 사이에 있다. 상세는 `docs/plans/2026-12-17-1000-chore-codex-security-0141-alignment.md`다. 네 버전 모두 npm 게시본을 격리 설치했다.
+
+수정 전 스킬(v0.12.1)은 0.14.1에서 `repro-u8`만 실패했다(P4g 3건, P11 1건 등 FAIL 5줄). 원인은 0.13.0(#3496)에서 하위·보고 SECURITY.md 가이던스를 붙이는 위치가 `resolveSecurityPolicyGuidance`에서 `runSecurityPolicyStages`로 옮겨진 것이다. 수정 전 스킬은 이 가이던스를 조용히 빠뜨렸다. 나머지 스크립트는 수정 전에도 통과했다.
+
+수정 후 결과다. `repro-u7`에 I17s·I17t(변경·경로 범위 밖 finding 거부, #3560)를, `repro-u8`에 P8f·P8f2·P8g(마무리 전 하위 정책 재확인, policy 단계 blocked 매니페스트)를 더했다.
+
+| 스크립트 | npm 0.14.1 | npm 0.13.0 | npm 0.12.1 | npm 0.10.1 |
+| --- | --- | --- | --- | --- |
+| `repro-u4.sh` | exit 0, OK 95 | 같음 | 같음 | exit 0, OK 90 |
+| `repro-u1-search-command.sh` | exit 0, OK 96 | 같음 | 같음 | 같음 |
+| `repro-u7-coverage-recovery.sh` | exit 0, OK 76 | 같음 | 같음 | 같음 |
+| `repro-u5-match-validator.sh` | exit 0, OK 714 | 같음 | 같음 | 같음 |
+| `repro-u8-policy-severity.sh` | exit 0, OK 350 | 같음 | exit 0, OK 343 | exit 0, OK 343 |
+| `repro-u3.sh` 요약 | S5 0, S6 0, S9 1, S9b 0 | 같음 | 같음 | 같음 |
+
+FAIL·SKIP·NOTE 0이다. u7의 I17s·I17t와 u8의 P8f·P8g는 버전마다 기대값이 다르다(0.13.0 이상은 거부·blocked, 0.12.x 이하는 통과·threat_model_ready). u8의 수치 차이(350/343)는 0.13.0 이상에서만 도는 검사(P8f2 등) 때문이다.
+
+### 종단간 스모크 테스트 (npm 0.14.1, policy)
+
+실행 코드가 바뀐 policy 스킬만 돌렸다. 합성 저장소(`app/server.py`, 보고 정책 `.github/SECURITY.md`, 하위 정책 `app/SECURITY.md`)에서 스킬 문서의 명령 순서(bootstrap `--no-scan-dir` → `prepare --path 'app'` → 단계별 `prompt`·`save-stage` → `finish`)를 따랐다. 단계 결과(모델 판단 부분)는 직접 썼다.
+
+| 경우 | 결과 |
+| --- | --- |
+| 정상 흐름 | `prepare`의 `policyPaths`가 두 정책을 모두 담았고, architecture 프롬프트의 `guidance` 증거에 두 `## SECURITY.md source:` 절이 들어갔다. `finish` exit 0, 매니페스트 `completed`. 대상 저장소 `git status` 변화 없음 |
+| 마지막 `save-stage` 뒤 보고 정책 수정 | `finish`가 `policy-changed`로 멈추고 `upstreamError`에 상류 문구 "A nested or reporting SECURITY.md changed after the policy guidance was read. …"가 실렸다. 매니페스트는 `threat_model_ready` 그대로 |
+
+처음 `prepare`는 상태 디렉터리 권한이 775여서 `Scan output parent must not be group- or world-writable without the sticky bit`로 거부됐다. 권한을 755로 줄이자 통과했다. scan·diff-scan 등 나머지 스킬의 스모크는 하지 않았다. 바뀐 결정론 경로(변경·경로 범위 밖 finding 거부)는 `repro-u7` I17s·I17t가 워크벤치 `complete`까지 실행으로 확인한다.
+
+실행 환경 메모: 0.13.0 이상의 workbench는 스캔 디렉터리의 상위 경로 중에 sticky bit 없이 그룹·전체 쓰기가 가능한 디렉터리가 있으면 거부한다. 그래서 테스트할 때는 `TMPDIR`을 권한 700인 디렉터리로 지정했다.
