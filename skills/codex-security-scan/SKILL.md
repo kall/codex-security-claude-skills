@@ -114,15 +114,15 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
      대상 저장소 밖의 Git을 고른다(상류 `50b0e186`). 이 변수는 `env -i`로 구성한 자식 환경에 들어가지
      않고, `workbench_glue.py`도 상속값을 지운다(`repro-u7` I18). 상류 SDK도 사용자 값을 쓰지 않는다.
    - **시작 고지**: 선택된 플러그인의 절대 경로, `pluginVersion`, `npmVersion`을 사용자에게 알린다.
-     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.12.1)과 다르면 "플러그인 버전이
+     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.14.1)과 다르면 "플러그인 버전이
      매핑 기준과 다름 — 워크플로 지시가 바뀌었을 수 있음"을 경고한다. 이 값은 매니페스트
-     버전이며 npm 패키지 버전과 다른 축이다(npm 0.12.1 = 매니페스트 0.1.95).
-     `npmVersion`이 `null`이 아니고 `0.12.1`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
+     버전이며 npm 패키지 버전과 다른 축이다(npm 0.14.1 = 매니페스트 0.1.95).
+     `npmVersion`이 `null`이 아니고 `0.14.1`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
      npm 버전을 알 수 없다고만 적는다. `npmVersion`은 고지용이다. 동작 분기는 아래 파일 프로브로 한다.
    - **표기 규약**: 이 저장소의 문서는 두 축을 **항상 이름으로 구분해** 쓴다 — `npm 0.7.0`,
      `매니페스트 0.1.95`. 축 없이 "플러그인 0.1.x"로 쓰지 않는다. 두 축의 숫자 범위가 겹쳐서
      (npm 0.1.20과 매니페스트 0.1.20이 둘 다 존재) 축을 생략하면 어느 쪽인지 알 수 없다.
-   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.12.1은 모두 매니페스트 0.1.95다. 그래서
+   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.14.1은 모두 매니페스트 0.1.95다. 그래서
      이 경고는 이 구간의 버전을 구분하지 못한다. 버전 대신 **파일 존재로 판별한 필드**를 쓴다.
      - npm 0.1.26에는 Node 헬퍼(`securityMdHelper`)가 없어서 3번 정책 해결이 고지와 함께
        건너뛰어진다(`securityMdHelper.available: false`). 헬퍼는 npm 0.1.27부터 있다.
@@ -148,7 +148,7 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
        경로다. 출력 집합과 실패 동작(줄바꿈 경로 exit 2, 빈 스코프는 빈 목록으로 exit 0)은 두 경로가
        같다(`repro-u4.sh` G·I·J 블록, 0.6.0·0.7.0 실측).
 
-     검증된 조합인 npm 0.12.1 설치를 권장한다. npm 0.12.0 이하도 동작한다(자기채점 스크립트가 0.12.1·0.12.0·0.11.0·0.10.1을
+     검증된 조합인 npm 0.14.1 설치를 권장한다. npm 0.13.0 이하도 동작한다(자기채점 스크립트가 0.14.1·0.13.0·0.12.1·0.10.1을
      모두 검사한다). npm 0.1.32 이하는 0.2.0 기준 검토 때 확인한 경로를 남겨 두었지만 이번에 다시
      검증하지 않았다. 버전별 동작은 해당 절에 적었다.
    - **후보 정규화 확인**: `candidateNormalizer.available`이 `false`이면 **중단**한다. 후보가 1건이라도
@@ -186,7 +186,9 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
      ```
 
      `<스코프>`는 이번 스캔의 범위다. 저장소 전체 스캔이면 `<repo_root>`와 같은 값을 쓴다.
-     하위 경로만 스캔하면 그 경로를 작은따옴표로 인용해 넣는다.
+     하위 경로만 스캔하면 그 경로를 작은따옴표로 인용해 넣는다. 경로가 `-`로 시작하면 `--scope='<스코프>'`처럼 등호 형태로
+     넘긴다(npm 0.14.x `skill-runtime`이 쓰는 형태). 공백 형태로 넘기면 헬퍼가 "Option '--scope' argument is ambiguous"로
+     실패한다. 등호 형태는 npm 0.10.1·0.14.1 헬퍼 모두 `-`로 시작하는 디렉터리의 정책을 해결했다(실측).
    - **왜 `env -i`와 `CODEX_MCP_NODE_PATH`인가(P6-KTD6).** 상류 런처는
      `CODEX_MCP_NODE_PATH` → `CODEX_BROWSER_USE_NODE_PATH` → … → PATH의 `node` 순으로 Node를
      고른다. 대상 저장소가 PATH에 `node_modules/.bin`을 얹으면 저장소가 커밋한 `node`가
@@ -267,7 +269,9 @@ npm 0.10.0부터는 `references/baseline-auditor.md`와 `references/focused-inve
 npm 0.12.0의 `core-scan.md`는 정책 해결을 `references/security-guidance.md`(정책 해결기 안내) 링크로 넘기고, 기본 루브릭 링크는
 뺐다(상류 `256cddf5eb` #2296). 이 스킬은 0단계 3번에서 같은 헬퍼(`launch_codex_security_mcp --helper resolve-security-md`, 상류
 `skill-runtime`의 `policy-resolve` 주제와 같은 명령)로 정책을 해결하므로 `security-guidance.md`를 따로 읽지 않는다. 그 문서가 가리키는
-`skill-runtime.md`·`get_codex_security_skill_instructions`(런타임 지시 조회 MCP 도구)도 쓰지 않는다.
+`skill-runtime.md`·`get_codex_security_skill_instructions`(런타임 지시 조회 MCP 도구)도 쓰지 않는다. npm 0.14.x의
+`security-guidance.md`는 POSIX 명령 예시를 지우고 `policy-resolve` 주제만 가리킨다. 그 주제의 명령은 `--repo='…' --scope='…' --out='…'`
+등호 형태로 바뀌었다(공백이나 `-`로 시작하는 경로 대비). 헬퍼 이름과 인자는 같다.
 `core-scan.md`가 새 문서를 링크하면 `repro-u4` M 블록이 실패한다. 그 문서를 읽을지 정해 이 문단에 적는다.
 
 **감사 지시의 분리(npm 0.10.0, 매니페스트는 0.1.95 그대로, 상류 `e90a30ac25` #2046).** 상류 `core-scan.md`는 워커 프롬프트 절
@@ -722,6 +726,11 @@ PYTHONDONTWRITEBYTECODE=1 <python_command> <plugin_dir>/scripts/validate_scan_co
    반환된 `scanId`·`targetId`를 이후 단계에 쓴다. scoped-path면 `--paths <경로…>`, `--mode`도 전달.
    diff 스캔은 `--mode diff --diff-target refs|working_tree --base <base> [--head <head>]`를 준다
    (정본: codex-security-diff-scan SKILL.md 0단계 2항).
+   **경로 범위 스캔의 finding 범위(npm 0.13.0부터, 상류 `cda9b4a91d` #3560).** `--paths`로 등록한 스캔은 `complete-scan`이
+   finding마다 location 하나 이상이 등록 경로 안에 있는지 본다. 봉인된 번들에 범위 밖 finding만 있는 항목이 있으면 "The sealed
+   scan contains findings outside its requested scope"로 거부한다(0.12.x 이하는 deep 스캔에만 이 검사가 있었다. `repro-u7`
+   I17h·I17t 실측: 0.14.1은 범위 밖 finding을 거부하고 0.12.1은 종결한다). 그래서 하위 경로 스캔의 finding에는 스코프 안 location을 반드시 하나 넣는다. diff 스캔 규칙은
+   codex-security-diff-scan SKILL.md 2단계에 있다.
 3. `contract --scan-id <id>` — draft가 사전 일치시켜야 하는 좌표 필드를 얻는다(R3). complete-scan은
    봉인 매니페스트에 binding을 주입하지 않고 **검증만** 하므로, 아래 값을 canonical JSON에 반영하지
    않으면 complete가 반드시 실패한다("scan.target.targetId: must match the workbench target" 등):
@@ -797,7 +806,10 @@ PYTHONDONTWRITEBYTECODE=1 <python_command> <plugin_dir>/scripts/validate_scan_co
   표시도 없다(`repro-u4.sh` F). 0.2.0에서도 `deferred`가 비면 경고가 없었다. npm 0.7.0 SARIF는 봉인 때 기록된
   `scan.warnings`(예: 위협 모델 투영 경고)도 같은 알림에 싣는다(상류 9cb802075 #1893). 이 스킬은 `scan.warnings`를
   쓰지 않는다. npm 0.7.0 `report.md`는 `coverage.deferred`를 `Deferred Requested Work` 절에 따로 싣고
-  `coverage.openQuestions`만 `Open Questions And Follow Up`에 싣는다(상류 ccbf117d2 #586, 실측). **SARIF의 성공
+  `coverage.openQuestions`만 `Open Questions And Follow Up`에 싣는다(상류 ccbf117d2 #586, 실측). npm 0.13.0부터 finalizer는
+  새 봉인 매니페스트의 `scan.review.deferredCount`에 `coverage.deferred` 개수를 적고, 0보다 크면 `report.md`·SARIF에 표시한다
+  (#3220). npm 0.13.0 SARIF는 스캔 ID를 `automationDetails` 대신 `runs[].properties.codexSecurityScanId`에 둔다(#2667, breaking).
+  SARIF를 다른 도구로 넘길 때 이 위치를 쓴다. **SARIF의 성공
   표시를 근거로 완전 커버리지를 주장하지 않는다.** 정산 요약의 `partialWithoutDeferred`가 참이면 그 사실을 보고에 명시한다.
 - 0단계 경량 확인에서 **degraded path로 격하됐다면** 그 사실.
 - 실행·테스트 상태는 이 응답에서 직접 말한다. npm 0.1.29부터 `report.md`는 `Runtime or test status`

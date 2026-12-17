@@ -12,7 +12,7 @@ description: >-
 
 npm CLI의 `codex-security policy`는 OpenAI 모델을 세 번 호출해 SECURITY.md 초안을 만든다.
 구독 사용자는 이 명령을 쓸 수 없다. 이 스킬은 모델 호출 세 번을 **읽기 전용 격리 서브에이전트**로
-바꾸고, 나머지 호스트 동작은 상류 코드로 재현한다. 기준 실측 버전은 **npm 0.12.1(매니페스트 0.1.95)**다.
+바꾸고, 나머지 호스트 동작은 상류 코드로 재현한다. 기준 실측 버전은 **npm 0.14.1(매니페스트 0.1.95)**다.
 
 - **초안만 만든다(P6-KTD9).** CLI `policy`와 같다. 상류 plugin `define-security-policy/SKILL.md`
   4절(npm 0.6.0 이하 "Preview, Approve, and Verify", 0.7.0부터 "Apply and Verify" — 저장소 편집)은 CLI에
@@ -59,7 +59,16 @@ npm CLI의 `codex-security policy`는 OpenAI 모델을 세 번 호출해 SECURIT
   파일 이름 바이트로 비교하고(#2573), 목록만 허용된 POSIX 디렉터리를 건너뛰게 했다(#2572). 프롬프트 리터럴은 같다. `npm-v0.10.1`·`npm-v0.11.0`
   (커밋 `353fbf8f5c`)은 `security-policy.ts`·`security-policy-cli.ts`·`skills/define-security-policy/`를 바꾸지 않았다. `npm-v0.12.0`(커밋
   `1d4e251dc5`)도 `security-policy.ts`·`security-policy-cli.ts`를 바꾸지 않았다(프롬프트 리터럴 같음). `define-security-policy/SKILL.md`는
-  헬퍼 명령을 `skill-runtime` 주제(`policy-list`)로 넘겼다(#2296). 이 스킬은 정책 탐색을 상류 함수로 하므로 영향이 없다. **npm 0.1.32 이하 설치본에서도 이 스킬은 0.2.0 흐름을 쓴다.**
+  헬퍼 명령을 `skill-runtime` 주제(`policy-list`)로 넘겼다(#2296). 이 스킬은 정책 탐색을 상류 함수로 하므로 영향이 없다.
+  **`npm-v0.13.0`(커밋 `582429da47`, `d34b89424b` #3496)은 하위·보고 SECURITY.md 절(`## SECURITY.md source: …`)을
+  붙이는 곳을 `resolveSecurityPolicyGuidance`에서 `runSecurityPolicyStages` 안으로 옮겼다.** 그 함수만 부르던 이 스킬은 0.13.0
+  이상에서 하위 정책 절이 빠진 프롬프트를 만들었다(`repro-u8` P11 실패, P4g 크기 검사 누락. 0.14.1 실측). 이제 `prepare`가 상류
+  `runSecurityPolicyStages`를 가짜 `run()`으로 불러 첫 프롬프트에서 가이던스 전체를 꺼낸다(모델 호출 없음, 임시 디렉터리는 바로 지움).
+  같은 커밋은 (1) 마무리 전에 하위·보고 정책 절을 다시 읽어 바뀌면 "A nested or reporting SECURITY.md changed after the policy
+  guidance was read. Generate a new draft before writing."로 멈추고, (2) policy 단계가 `blockedReason`으로 멈춰도 문서가 있으면
+  매니페스트를 `blocked`로 다시 쓰며 사유·메모·질문을 threat_model 단계 메모 뒤에 붙인다. 이 스킬은 `finish`·`save-stage`에서 같은
+  규칙을 0.13.0 이상일 때만 적용한다(`repro-u8` P8f·P8g). 프롬프트 리터럴은 같다. `npm-v0.14.0`·`npm-v0.14.1`(커밋 `f2de46bd27`)은
+  탐색에서 UTF-8이 아닌 디렉터리 이름을 거부하고, CLI 안내 문구 두 줄을 바꿨다. **npm 0.1.32 이하 설치본에서도 이 스킬은 0.2.0 흐름을 쓴다.**
   그래서 policy 단계 첫 문장이 그 버전의 상류 프롬프트와 다르고(서브에이전트는 매니페스트의 모델을 읽으므로
   초안 작성은 같게 동작한다), finalizer에 `--write-threat-model`이 없어 `threatmodel.md`가 생기지 않는다
   (`threatModelPath: null`과 경고. 모델은 `policy-draft.json`에 남는다). `repro-u8`은 그 사본에서 P7·P11
@@ -109,7 +118,7 @@ Git worktree 루트**로 명시한다.
 | 조건 | 사용자 안내(한국어) |
 | --- | --- |
 | `ok: false` | `stage`·`error`를 그대로 전한다 |
-| `securityMdHelper.available: false` | `securityMdHelper.reason`을 전한다. "헬퍼 파일 없음"이면 상류 소스 체크아웃이다 — `npm install -g @openai/codex-security`(npm 0.1.27 이상, 권장 0.12.1) 설치본을 쓰라고 안내 |
+| `securityMdHelper.available: false` | `securityMdHelper.reason`을 전한다. "헬퍼 파일 없음"이면 상류 소스 체크아웃이다 — `npm install -g @openai/codex-security`(npm 0.1.27 이상, 권장 0.14.1) 설치본을 쓰라고 안내 |
 | `sdk.dist: null` | `sdk.reason`을 전한다. 상류 함수가 든 `dist/`가 없다 — 위와 같은 설치 안내 |
 | `node: null` | "신뢰할 수 있는 Node 없음"과 `securityMdHelper.reason` |
 
@@ -141,7 +150,7 @@ env -i <trusted_child_env> <node> <policy_script> <하위 명령> …
 - 출력은 JSON 1개다(`prompt`만 원문 텍스트). exit 0 = 성공, 2 = 거부·실패(`error`와 상류 원문
   `upstreamError`가 실림), 1 = 사용법 오류.
 
-**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 0.1.95, npm 0.12.0 — 다르면 "플러그인 버전이
+**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 0.1.95, npm 0.14.1 — 다르면 "플러그인 버전이
 기준과 다름 — 상류 계약이 바뀌었을 수 있음" 경고), 대상 저장소, 컴포넌트, 그리고 **"이 스킬은
 저장소 파일을 바꾸지 않는다"**를 알린다.
 

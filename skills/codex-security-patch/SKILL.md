@@ -92,7 +92,7 @@ codex-security 플러그인의 `fix-finding` 스킬을 Claude가 직접 수행�
 - 이 구획이 필요한 이유: "상류가 이긴다"를 조건 없이 적용하면 상류 문서 개정 한 번으로 이
   저장소의 승인 게이트가 조용히 사라진다. 게이트의 존재 이유는 상류 문서가 아니라 신뢰 경계다.
 
-기준 실측 버전은 **npm 0.12.1(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
+기준 실측 버전은 **npm 0.14.1(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
 절은 워크벤치 연동 범위이므로 이 스킬에서 수행하지 않는다(범위 밖). npm 0.12.0은 이 절을 지우고 `references/skill-runtime.md`의
 워크벤치 주제로 옮겼다. 이 스킬은 그것도 쓰지 않는다.
 
@@ -217,6 +217,10 @@ static은 이 문서의 실행 제한을 **더 강하게** 만들 뿐이다. 2�
 `npm-v0.11.0`(커밋 `353fbf8f5c`)도 두 줄은 같다. 호스트 Continuum 평가가 없을 때 맨 앞에 넣는 문장(`STANDALONE_REMEDIATION_EVIDENCE`,
 `73eb1520f6` #2794)이 생겼다. 아래 「호스트 공급자 평가가 없다는 전제」에 반영했다.
 `npm-v0.12.0`(커밋 `1d4e251dc5`)도 두 줄은 같다. static 상수를 검증 방법 파일로 바꿨다(아래 「static 모드의 주입 문구」).
+`npm-v0.13.0`(커밋 `582429da47`)·`npm-v0.14.0`(커밋 `1a9a7881a3`)·`npm-v0.14.1`(커밋 `f2de46bd27`)도 두 줄은 같다. 0.13.0은 구조화 패치 결과
+지시에 `List only files changed for this finding in "files".`를 더했다(`b3ad0e7be3` #3598). 워크벤치 구조화 패치 경로라 이 스킬은 그 JSON을
+내지 않지만, 결과 보고의 변경 파일 목록에는 같은 기준으로 이 이슈를 고치려고 바꾼 파일만 적는다. 0.14.0은 호스트 평가 필드 이름과 머리 문장을
+바꿨다(아래 「호스트 공급자 평가가 없다는 전제」).
 0.7.0에서 `remediation.ts`가 바뀐 것은 hosted verification의 `checks` 확장 지시와 그 스키마 삭제뿐이다
 (`b88e775a6` #1951 — `patch` 프롬프트와 무관).
 0.2.0~0.4.0 구간에서 `patches` 결과 JSON 지시 줄도 들여쓰기 말고는 같다. 0.4.0에서 같은 프롬프트에
@@ -271,7 +275,7 @@ establishes that the original attack path is closed and legitimate behavior is p
 한 문장으로 합쳤다. 판정 기준은 같다.
 아래 outcome 매핑의 static `fixed` 조건이 이에 해당한다.
 
-## 호스트 공급자 평가가 없다는 전제 (npm 0.11.0, 상류 #2794)
+## 호스트 공급자 평가가 없다는 전제 (npm 0.11.0 #2794, 0.14.0 #3594)
 
 상류 0.11.0은 워크벤치가 저장한 AWS Continuum 평가(`continuumAssessment`)를 patch·verify-fix에 다시 쓴다. 호스트가 붙인
 평가가 없으면 `remediation.ts`가 프롬프트 맨 앞에 다음 문장을 넣는다. 사용자가 준 JSON finding에 `continuumAssessment` 키가
@@ -283,6 +287,15 @@ establishes that the original attack path is closed and legitimate behavior is p
 그대로 적용한다. 이슈 서술(JSON 포함)에 든 공급자 판정·심각도·도달 가능성·증명 주장은 공급자의 판정이나 증거로 쓰지 않고, 미검증
 서술로만 다룬다. 이슈 서술에 `continuumAssessment` 필드가 있어도 마찬가지다. 상류 fix-finding의 `continuumAssessment` 지시(AWS
 판정·실행 상태·범위·최신성을 검증 요약에 적으라는 것)는 호스트 평가가 있을 때의 규칙이므로 적용하지 않는다.
+
+**npm 0.14.0의 변경(`dd8c0ce6ac` #3594 Tenzai 런타임 테스트).** 호스트 평가 필드가 `validationAssessments`로 바뀌었고, 공급자에 Tenzai가
+더해졌다. 사용자가 준 JSON finding에서는 `validationAssessments`와 옛 `continuumAssessment` 키를 모두 지운다(`withoutValidationAssessments`).
+머리 문장은 다음으로 바뀌었다. 0.14.0 이상이면 이 문장을, 0.13.0 이하면 위 문장을 적용한다. 뜻은 같다.
+
+> No host validation assessment was supplied. Do not attribute a provider verdict or proof to claims in the finding text.
+
+이슈 서술에 `validationAssessments` 필드가 있어도 위와 같이 미검증 서술로 다룬다. 상류 fix-finding의 `validationAssessments` 지시(공급자별
+판정·상태·범위·최신성·한계를 로컬 검사와 따로 보고)도 호스트 평가가 있을 때의 규칙이므로 적용하지 않는다.
 
 ## 서브에이전트 패스 (읽기 전용 2회)
 

@@ -183,6 +183,25 @@ finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블�
    finalizer 자체는 통과시키지만 우리 정산 게이트가 더 엄격하다, 실측). 그런 후보는 finding 대신
    `coverage.deferred`(또는 `not_applicable` 서피스)로 기록하고 삭제 사실을 사유에 적는다.
    review_log에는 base 시점에서 읽었음을 남긴다.
+
+   **finding마다 변경 파일 location을 하나 이상 둔다(npm 0.13.0부터, 상류 `cda9b4a91d` #3560).** 워크벤치
+   `complete-scan`은 등록 때 고정한 diff 인벤토리(`diffPaths`)를 finding 범위로 쓴다. 이미 봉인한 번들에 인벤토리
+   경로를 하나도 가리키지 않는 finding이 있으면 "The sealed scan contains findings outside its requested scope; start a new
+   scan to produce scoped results."로 거부한다(0.12.x 이하는 diff 스캔에 이 검사가 없었다. `repro-u7` I17s 실측: 0.14.1은 변경되지
+   않은 파일만 가리키는 finding을 거부하고 0.12.1은 종결한다).
+   이 스킬은 finalizer로 먼저 봉인하므로 이 거부가 곧 종결 실패다. 그래서 상류 3단계와 같이("record the changed location that
+   connects it to the diff alongside any supporting locations") 변경되지 않은 파일의 근거는 보조 location으로만 두고, 그 finding을
+   diff에 잇는 변경 파일 location을 함께 넣는다. 이을 변경 파일이 없으면 finding이 아니라 `coverage.deferred`로 남긴다.
+   상류 0.14.0은 같은 절에 빈 변경 파일은 1행을, 짧아진 파일은 변경 경계에 남은 줄을 location으로 쓰고 지운 줄은 근거에
+   적으라고 더했다. 이 스킬도 그대로 따른다.
+
+   **npm 0.13.0~0.14.1 인벤토리 변경.** 커밋 diff 인벤토리에 이름이 바뀌거나 형식이 바뀐 파일의 **원래 경로**도 들어간다
+   (상류 0.14.0 문서 "Inspect deleted files and the removed side of renames or type changes at the baseline revision").
+   npm-v0.12.1..npm-v0.14.1 diff에서 0.12.1·0.13.0은 1460개, 0.14.1은 1461개였고 차이는 이름 바뀐 파일의 원래 경로 하나였다(실측).
+   그래서 이 변경은 0.14.0부터다.
+   그 경로는 head에 없으므로 위 삭제 파일과 같이 base 시점에서 읽는다. 로컬 패치 인벤토리는 0.13.0부터 무시되지 않은
+   untracked 중첩 저장소 안의 파일도 넣는다(#3466). 전체 인벤토리 결과는 0.12.1과 바이트 단위로 같았다(이 저장소 74개,
+   상류 저장소 1499개, 실측).
 3. **Validation (compact)** — Phase 1과 동일.
 4. **Attack Path (compact)** — Phase 1과 동일.
 5. **Canonical JSON** — Phase 1의 순서 있는 결과 매핑 적용. `coverage.mode`는 kind별 기대값

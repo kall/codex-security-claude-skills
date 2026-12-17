@@ -1386,6 +1386,20 @@ target = {
 if not omit_digest:
     target["snapshotDigest"] = d["snapshotDigest"]
 mode = {"commit": "commit", "range": "branch_diff", "working_tree": "working_tree"}[d["kind"]]
+
+
+def finding_list():
+    # I17s: U7_FINDING_PATH 가 있으면 상류 예시 finding 하나를 그 경로 1행으로 옮겨 넣는다.
+    import os
+    path = os.environ.get("U7_FINDING_PATH")
+    if not path:
+        return []
+    example = json.loads((Path(os.environ["U7_PLUGIN"]) / "examples" / "completed-scan" / "findings.json").read_text())
+    finding = example["findings"][0]
+    finding["locations"] = [{"path": path, "startLine": 1, "endLine": 1, "role": "sink"}]
+    return [finding]
+
+
 now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 scope = {"includePaths": ["."], "excludePaths": c["scope"]["requiredExcludePaths"] or []}
 documents = {
@@ -1394,7 +1408,7 @@ documents = {
                  "producer": c["producer"], "target": target, "scope": scope,
                  "findingsRef": "findings.json", "coverageRef": "coverage.json"}},
     "findings.json": {"documentType": "codex-security.findings", "schemaVersion": "1.0",
-                      "scanId": c["scanId"], "findings": []},
+                      "scanId": c["scanId"], "findings": finding_list()},
     "coverage.json": {"documentType": "codex-security.coverage", "schemaVersion": "1.0",
         "scanId": c["scanId"], "mode": mode, "completeness": "complete",
         "inventoryStrategy": "repository", **scope, "explicitExclusions": [], "deferred": [],
@@ -1476,6 +1490,31 @@ EOF
   else
     bad "I17a: refs diff 수명주기가 중간에 실패했습니다"
     cat "$RUN/i17-refs"/*.err "$RUN/i17-refs"/*.json 2>/dev/null | sed 's/^/     /' | head -20; echo
+  fi
+
+  # I17s. finding 범위 검사(npm 0.13.0, 상류 cda9b4a91d #3560). complete-scan 은 등록 때 고정한 diff 인벤토리로
+  #       finding 범위를 본다. 봉인된 번들에 변경 파일을 가리키지 않는 finding 이 있으면 종결을 거부한다.
+  #       0.12.x 이하는 diff 스캔에 이 검사가 없다. 픽스처: base..HEAD 에서 b.py 만 바뀌었고 a.py 는 그대로다.
+  if grep -q '"diffPaths"' "$PLUGIN/scripts/workbench_source_scopes.py" 2>/dev/null; then I17S_SCOPED=true; else I17S_SCOPED=false; fi
+  if U7_PLUGIN="$PLUGIN" U7_FINDING_PATH=b.py diff_case i17-scope-in seal --mode diff --diff-target refs --base "$DBASE" \
+    && grep -q '"ok": true' "$RUN/i17-scope-in/complete.json"; then
+    ok "I17s: 변경 파일(b.py) location 이 있는 finding 은 종결 성공"
+  else
+    bad "I17s: 변경 파일 location finding 의 종결이 실패했습니다"
+    cat "$RUN/i17-scope-in"/*.err "$RUN/i17-scope-in"/complete.json 2>/dev/null | sed 's/^/     /' | head -12; echo
+  fi
+  U7_PLUGIN="$PLUGIN" U7_FINDING_PATH=a.py diff_case i17-scope-out seal --mode diff --diff-target refs --base "$DBASE"
+  I17S_OUT="$(cat "$RUN/i17-scope-out/complete.json" "$RUN/i17-scope-out/complete.err" 2>/dev/null)"
+  if [ "$I17S_SCOPED" = true ]; then
+    case "$I17S_OUT" in
+      *"outside its requested scope"*) ok "I17s (0.13.0+): 변경 안 된 파일(a.py)만 가리키는 finding 은 종결 거부(outside its requested scope)" ;;
+      *) bad "I17s (0.13.0+): 범위 밖 finding 거부가 기대와 다릅니다"; printf '%s\n' "$I17S_OUT" | sed 's/^/     /' | head -12 ;;
+    esac
+  else
+    case "$I17S_OUT" in
+      *'"ok": true'*) ok "I17s (0.12.x 이하): diff 스캔은 finding 범위를 검사하지 않음 — 종결 성공" ;;
+      *) bad "I17s (0.12.x 이하): 범위 밖 finding 종결이 기대와 다릅니다"; printf '%s\n' "$I17S_OUT" | sed 's/^/     /' | head -12 ;;
+    esac
   fi
 
   printf 'print(3)\n' >>"$DREPO/b.py"
@@ -1616,6 +1655,16 @@ now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00
 target = {"kind": c["target"]["allowedKinds"][0], "targetId": c["target"]["targetId"],
           "displayName": c["target"]["displayName"], "revision": c["target"]["revision"]}
 # includePaths 는 bind-repo-scopes 가 채운다. 일부러 "." 로 두어 바인딩이 실제로 일어났는지 본다.
+def finding_list():
+    # U7_FINDING_PATH 가 있으면 상류 예시 finding 하나를 그 경로 1행으로 옮겨 넣는다(I17h·I17t).
+    import os
+    path = os.environ.get("U7_FINDING_PATH")
+    if not path:
+        return []
+    example = json.loads((Path(os.environ["U7_PLUGIN"]) / "examples" / "completed-scan" / "findings.json").read_text())
+    finding = example["findings"][0]
+    finding["locations"] = [{"path": path, "startLine": 1, "endLine": 1, "role": "sink"}]
+    return [finding]
 scope = {"includePaths": ["."], "excludePaths": c["scope"]["requiredExcludePaths"] or []}
 documents = {
     "scan-manifest.json": {"documentType": "codex-security.scan-manifest", "schemaVersion": "1.0",
@@ -1623,7 +1672,7 @@ documents = {
                  "producer": c["producer"], "target": target, "scope": scope,
                  "findingsRef": "findings.json", "coverageRef": "coverage.json"}},
     "findings.json": {"documentType": "codex-security.findings", "schemaVersion": "1.0",
-                      "scanId": c["scanId"], "findings": []},
+                      "scanId": c["scanId"], "findings": finding_list()},
     "coverage.json": {"documentType": "codex-security.coverage", "schemaVersion": "1.0",
         "scanId": c["scanId"], "mode": "scoped_path", "completeness": "complete",
         "inventoryStrategy": "scoped_path", **scope, "explicitExclusions": [], "deferred": [],
@@ -1657,7 +1706,7 @@ EOF
     PY "$GLUE" --bootstrap "$I17H/boot.json" complete --scan-id "$sid" \
       >"$I17H/complete.json" 2>"$I17H/complete.err" || return 1
   }
-  if i17h_run; then
+  if U7_PLUGIN="$PLUGIN" U7_FINDING_PATH=app/c.py i17h_run; then
     PY - "$I17H" <<'EOF'
 import json, pathlib, sys
 d = pathlib.Path(sys.argv[1])
@@ -1679,6 +1728,25 @@ EOF
   else
     bad "I17h: scoped-path 수명주기가 중간에 실패했습니다(--paths 가 kind=paths 레시피로 가지 않으면 register 가 거부됩니다)"
     cat "$I17H"/*.err "$I17H"/register.json 2>/dev/null | sed 's/^/     /' | head -10; echo
+  fi
+  # I17t. 경로 범위 스캔의 finding 범위(npm 0.13.0, #3560). 등록 경로(app) 밖만 가리키는 finding 은 0.13.0 이상에서
+  #       종결이 거부된다. 0.12.x 이하는 deep 스캔에만 이 검사가 있었다. (I17h 는 app/c.py finding 으로 성공을 본다.)
+  I17H="$RUN/i17-scoped-out"
+  mkdir -p "$I17H/scan" "$I17H/state"
+  chmod 700 "$I17H" "$I17H/scan" "$I17H/state"
+  sed "s#$RUN/i17-scoped/#$I17H/#g" "$RUN/i17-scoped/boot.json" >"$I17H/boot.json"
+  U7_PLUGIN="$PLUGIN" U7_FINDING_PATH=a.py i17h_run
+  I17T_OUT="$(cat "$I17H/complete.json" "$I17H/complete.err" "$I17H/finalize.err" 2>/dev/null)"
+  if [ "${I17S_SCOPED:-false}" = true ]; then
+    case "$I17T_OUT" in
+      *"outside its requested scope"*) ok "I17t (0.13.0+): 등록 경로 밖(a.py)만 가리키는 finding 은 종결 거부" ;;
+      *) bad "I17t (0.13.0+): 경로 범위 밖 finding 거부가 기대와 다릅니다"; printf '%s\n' "$I17T_OUT" | sed 's/^/     /' | head -12 ;;
+    esac
+  else
+    case "$I17T_OUT" in
+      *'"ok": true'*) ok "I17t (0.12.x 이하): 경로 스캔은 finding 범위를 검사하지 않음 — 종결 성공" ;;
+      *) bad "I17t (0.12.x 이하): 경로 범위 밖 finding 종결이 기대와 다릅니다"; printf '%s\n' "$I17T_OUT" | sed 's/^/     /' | head -12 ;;
+    esac
   fi
 fi
 

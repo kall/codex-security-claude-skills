@@ -689,6 +689,61 @@ RP finish --output-dir "$OUT8D" --python "$PYTHON_B" >"$RUN/f8d.json"; expect_ex
 contains "$(cat "$RUN/f8d.json")" "An inherited SECURITY.md changed" "P8d 상류 상속 변경 문구"
 expect_eq "threat_model_ready" "$(jget "$OUT8D/policy-draft.json" 'd["status"]' 2>/dev/null)" "P8d 매니페스트는 threat_model_ready 그대로(completed 아님)"
 "${GITC[@]}" -C "$R8" checkout -q -- SECURITY.md
+# (f) 하위 정책 변경. npm 0.13.0(#3496)부터 상류는 마무리 전에 하위·보고 SECURITY.md 절을 다시 읽어 바뀌면 멈춘다.
+#     0.12.x 이하는 하위 정책 변경을 검사하지 않으므로 finish 가 성공한다.
+NESTED_RECHECK=false
+grep -q "A nested or reporting SECURITY.md changed" "$DIST/security-policy.js" 2>/dev/null && NESTED_RECHECK=true
+R8F="$RUN/repos/finishnested"
+mkrepo "$R8F"; mkdir -p "$R8F/app/sub"; printf 'x\n' >"$R8F/app/main.py"
+printf '# App policy\n' >"$R8F/app/SECURITY.md"; printf '# Sub policy v1\n' >"$R8F/app/sub/SECURITY.md"; commit_all "$R8F"
+RP prepare "${PREP_ARGS[@]}" --bootstrap-repo-root "$R8F" --repository "$R8F" --path app >"$RUN/p8f.json"; expect_exit 0 $? "P8f prepare(하위 정책 있음)"
+OUT8F="$(jget "$RUN/p8f.json" 'd["outputDir"]')"
+contains "$(RP prompt --output-dir "$OUT8F" --stage architecture)" "Sub policy v1" "P8f 하위 정책 내용이 가이던스에 들어감"
+run_stages "$RUN/p8f.json"; expect_exit 0 $? "P8f 3단계 저장"
+printf '# Sub policy v2\n' >"$R8F/app/sub/SECURITY.md"
+RP finish --output-dir "$OUT8F" --python "$PYTHON_B" >"$RUN/f8f.json"; F8F_EXIT=$?
+if [ "$NESTED_RECHECK" = true ]; then
+  expect_eq 2 "$F8F_EXIT" "P8f (0.13.0+) 하위 정책 변경 → finish 실패"
+  contains "$(cat "$RUN/f8f.json")" "A nested or reporting SECURITY.md changed" "P8f (0.13.0+) 상류 하위 정책 변경 문구"
+  expect_eq "threat_model_ready" "$(jget "$OUT8F/policy-draft.json" 'd["status"]' 2>/dev/null)" "P8f (0.13.0+) 매니페스트는 completed 아님"
+else
+  expect_eq 0 "$F8F_EXIT" "P8f (0.12.x 이하) 하위 정책 변경은 검사하지 않음 — finish 성공"
+fi
+# (f2) 마무리 전 재읽기를 상류가 거부하는 경우(하위 정책이 Git 메타데이터를 가리키는 링크로 바뀜): 날 오류가 아니라
+#      구조화한 recheck-failed 로 멈춘다(0.13.0+). 0.12.x 이하는 재읽기가 없으므로 대상이 아니다.
+if [ "$NESTED_RECHECK" = true ]; then
+  printf '# Sub policy v1\n' >"$R8F/app/sub/SECURITY.md"
+  RP prepare "${PREP_ARGS[@]}" --bootstrap-repo-root "$R8F" --repository "$R8F" --path app >"$RUN/p8f2.json"; expect_exit 0 $? "P8f2 prepare"
+  OUT8F2="$(jget "$RUN/p8f2.json" 'd["outputDir"]')"
+  run_stages "$RUN/p8f2.json"; expect_exit 0 $? "P8f2 3단계 저장"
+  rm -f "$R8F/app/sub/SECURITY.md"; ln -s ../../.git/config "$R8F/app/sub/SECURITY.md"
+  RP finish --output-dir "$OUT8F2" --python "$PYTHON_B" >"$RUN/f8f2.json"; expect_exit 2 $? "P8f2 (0.13.0+) 재읽기 거부 → finish 실패"
+  F8F2_STATUS="$(jget "$RUN/f8f2.json" 'd.get("status")' 2>/dev/null)"
+  case "$F8F2_STATUS" in
+    recheck-failed|policy-changed) ok "P8f2 (0.13.0+) 구조화 응답(status=$F8F2_STATUS)" ;;
+    *) bad "P8f2 (0.13.0+) 구조화 응답이 아닙니다"; sed 's/^/     /' "$RUN/f8f2.json" | head -8 ;;
+  esac
+  expect_eq "threat_model_ready" "$(jget "$OUT8F2/policy-draft.json" 'd["status"]' 2>/dev/null)" "P8f2 (0.13.0+) 매니페스트는 completed 아님"
+  rm -f "$R8F/app/sub/SECURITY.md"
+fi
+# (g) policy 단계 blockedReason. npm 0.13.0(#3496)부터 상류는 문서가 있으면 매니페스트를 blocked 로 다시 쓰고
+#     blockedReason·reviewNotes·questions 를 threat_model 단계 메모 뒤에 붙인다. 0.12.x 이하는 threat_model_ready 그대로다.
+RP prepare "${PREP_ARGS[@]}" --bootstrap-repo-root "$R8N" --repository "$R8N" --path app >"$RUN/p8g.json"
+OUT8G="$(jget "$RUN/p8g.json" 'd["outputDir"]')"
+stage_json "$(jget "$RUN/p8g.json" 'd["stageResultFiles"]["architecture"]')" "# Spec" '["Q1?"]' '["N1"]'
+RP save-stage --output-dir "$OUT8G" --stage architecture >/dev/null
+stage_json "$(jget "$RUN/p8g.json" 'd["stageResultFiles"]["threat_model"]')" "# Threat model" '["TQ?"]' '["TN"]'
+RP save-stage --output-dir "$OUT8G" --stage threat_model --python "$PYTHON_B" >/dev/null
+stage_json "$(jget "$RUN/p8g.json" 'd["stageResultFiles"]["policy"]')" "# Partial policy" '["PQ?"]' '["PN"]' '"could not read app/"'
+RP save-stage --output-dir "$OUT8G" --stage policy >"$RUN/s8g.json"; expect_exit 2 $? "P8g policy blockedReason → 실패 종료"
+[ -f "$OUT8G/SECURITY.md" ] && ok "P8g blocked 전에 초안을 먼저 저장" || bad "P8g blocked 초안 미저장"
+if [ "$NESTED_RECHECK" = true ]; then
+  expect_eq 'blocked|["N1", "Q1?", "TN", "TQ?", "could not read app/", "PN", "PQ?"]' \
+    "$(jget "$OUT8G/policy-draft.json" 'd["status"] + "|" + json.dumps(d["reviewNotes"])')" "P8g (0.13.0+) 매니페스트 status=blocked·메모 순서"
+else
+  expect_eq "threat_model_ready" "$(jget "$OUT8G/policy-draft.json" 'd["status"]')" "P8g (0.12.x 이하) 매니페스트 threat_model_ready 그대로"
+fi
+RP cleanup --output-dir "$OUT8G" >/dev/null
 # (e) 중간 매니페스트가 없거나 createdAt 이 없으면 finish 는 매니페스트를 새로 만들지 않고 멈춘다.
 for variant in missing no-created-at; do
   RP prepare "${PREP_ARGS[@]}" --bootstrap-repo-root "$R8" --repository "$R8" --path app >"$RUN/p8e.json"
