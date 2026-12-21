@@ -129,7 +129,7 @@ tarball을 교체하지 말고 새 버전을 올린다 — 사용자가 체크�
 
 1. **고정한 상류 영문 리터럴을 새 상류 태그와 다시 대조한다.** 아래 네 곳은 상류 원문을 복사 시점 커밋
    (태그 `npm-v0.1.29` = `6620a380f86c26d6c6428a660b2a90c3b5a1fa45`)과 함께 고정했다. 마지막 재대조는
-   태그 `npm-v0.14.1` = `f2de46bd27`이다(0.13.0 = `582429da47`, 0.14.0 = `1a9a7881a3` 포함. 직전은 `npm-v0.12.1` = `ae56ef0606`, 그 앞은 `npm-v0.12.0` = `1d4e251dc5`, 그 앞은 `npm-v0.11.0` = `353fbf8f5c`, 0.10.1 포함. 그 앞은 `npm-v0.10.0` = `f465432bc4`, 그 앞은 `npm-v0.9.1` = `fe1089ab51` — 0.8.3 포함, 0.9.0은 npm에 게시되지 않았다. 그 앞은 `npm-v0.8.2` =
+   태그 `npm-v0.15.0` = `1ae4d37229`이다. 직전은 `npm-v0.14.1` = `f2de46bd27`(0.13.0 = `582429da47`, 0.14.0 = `1a9a7881a3` 포함), 그 앞은 `npm-v0.12.1` = `ae56ef0606`, 그 앞은 `npm-v0.12.0` = `1d4e251dc5`, 그 앞은 `npm-v0.11.0` = `353fbf8f5c`, 0.10.1 포함. 그 앞은 `npm-v0.10.0` = `f465432bc4`, 그 앞은 `npm-v0.9.1` = `fe1089ab51` — 0.8.3 포함, 0.9.0은 npm에 게시되지 않았다. 그 앞은 `npm-v0.8.2` =
    `79ff4bde8a4685b9c31ad8f449bdb40df8f468f7`, 그 앞은 `npm-v0.8.1` =
    `1f2f96d562b98216257e7f7cdacd40c446b97f70`, 그 앞은 `npm-v0.8.0` =
    `71bd7ae0e9bc859fb8fe9bc4b590b8f8998b19aa`, 그 앞은 `npm-v0.7.0` =
@@ -142,6 +142,7 @@ tarball을 교체하지 말고 새 버전을 올린다 — 사용자가 체크�
      `crossModeSite` 조건부 문장을 더했다. 상류도 single-turn 판정에는 넣지 않으므로 스킬은 반영하지 않는다(scan-match SKILL.md).
      0.10.0은 판정 문장을 바꾸지 않았다(`dist/finding-catalogue.js`도 0.9.1과 같다). `matchCompletedScan`의 이전 스캔 선택만 바뀌었다.
      0.13.0~0.14.1은 `scan-comparison.ts`를 크게 고쳤지만(공급자 선택·저장 트랜잭션·늦은 배치) 판정 문장은 같다. 오류 문구 둘만 사라졌다.
+     0.15.0은 카탈로그만 보는 비교(`compareCatalogue`) 분기에만 문장을 더했다. 기본 페이지 비교 프롬프트는 같다.
    - classify-severity: 지시 8문단이 같았다. 0.4.0은 행 번호만 바뀌었다(`classify-severity.ts` 166–173행).
      0.5.0은 8문단을 새 모듈 `severity-review.ts`의 `severityReviewInstructions`로 옮겼다(#1662, 호스트 리뷰와
      공유). 문장과 조립 순서는 같다. 0.5.1은 `classify-severity.ts`·`severity-store.ts`의 내부 구현만 바꿨고
@@ -158,6 +159,7 @@ tarball을 교체하지 말고 새 버전을 올린다 — 사용자가 체크�
      0.10.0은 지시 8문단과 기본 루브릭(`dist/default-severity-rubric.js` 바이트 같음)이 같다. 문서 읽기에 링크 경로 검사가
      더해졌고(#2430), 스킬은 prepare dry-run에도 같은 문서 루트를 넘긴다(`repro-u8` S6L).
      0.13.0~0.14.1은 지시 9문단과 기본 루브릭이 같다. 문서를 스냅샷 순서로 넣는 변경(#3805) 등은 상류 dist 함수로 그대로 따른다.
+     0.15.0도 지시 9문단이 같다(dist 리터럴 대조). DB 사본은 `--helper snapshot-sqlite`로 만든다(#3713·#3882).
    - patch: 검증 지시 주입 문구(`cli.ts` 0.4.0 약 7688행, 0.5.0 약 7747행)가 같았다. 0.5.1은 이 두 줄(약 99–100행)과
      verify-fix 머리말을 `remediation.ts`로 옮겼다(#1684, hosted patch·verification 지원). 문장은 같다.
      0.6.0은 이 두 줄을 그대로 두고(약 108–113행) 앞에 static 분기를 더했다(#1854). static 머리말(약 109행)과
@@ -170,6 +172,7 @@ tarball을 교체하지 말고 새 버전을 올린다 — 사용자가 체크�
      0.12.0은 static 상수 `STATIC_VERIFICATION_INSTRUCTIONS`를 지우고 선택한 검증 방법 파일 원문을 넣는다(#2296). 검증 지시 머리말 두 줄은 같다.
      0.13.0은 구조화 패치 결과 지시에 "List only files changed for this finding"을 더했다(#3598). 0.14.0은 호스트 평가 필드를
      `validationAssessments`로 바꾸고 머리 문장을 "No host validation assessment was supplied. …"로 바꿨다(#3594). 고정 문장 두 줄은 같다.
+     0.15.0은 머리 문장 상수를 `multi-pass/finding.ts`로 옮겼다(문장 같음). 고정 문장 두 줄도 같다.
    - policy: 단계 프롬프트는 같았다. 진행 문구 `[1/3]`·`[2/3]`이 0.3.0(#1416)에서 바뀌어 리터럴과 복사 시점
      커밋을 `npm-v0.4.0`(커밋 `559b492b2`)으로 갱신했다. 그래서 npm 0.2.0 설치본에서는 `repro-u8` P7이 실패한다
      (의도한 드리프트 검출). 0.5.0은 `security-policy.ts`·`security-policy-cli.ts`를 바꾸지 않았다. 0.5.1은 공통 지시
@@ -188,7 +191,7 @@ tarball을 교체하지 말고 새 버전을 올린다 — 사용자가 체크�
      `prepare` 실행으로 이런 dist 함수 이름 변경을 잡는다(0.8.2 정합 전 스킬은 P3~P11에서 113건 실패).
      0.13.0은 리터럴을 바꾸지 않고 하위·보고 정책 절을 붙이는 곳을 `runSecurityPolicyStages` 안으로 옮겼다(#3496). 리터럴이 같아도
      조립 위치가 바뀌면 P11(런타임 프롬프트 동등성)과 P4g(크기 사전 검사)가 잡는다(0.14.1 정합 전 스킬은 4건 실패).
-   - validate: 0.13.0~0.14.1은 단독 검증 문서와 프롬프트를 바꾸지 않았다(CLI `cs validate` 통합 #3842는 렌더링 변경). 0.12.0은 `standalone-validation.md` 5단계의 출력 형식 문장을 프롬프트 형식 줄로 옮겼다(스킬 출력 규칙과 같음). 0.5.0·0.5.1·0.6.0·0.7.0·0.8.0·0.8.1·0.8.2·0.9.1·0.10.0·0.10.1·0.11.0은 `references/standalone-validation.md`·`references/static-finding-assessment.md`를 바꾸지
+   - validate: 0.13.0~0.15.0은 단독 검증 문서와 프롬프트를 바꾸지 않았다(CLI `cs validate` 통합 #3842는 렌더링 변경). 0.12.0은 `standalone-validation.md` 5단계의 출력 형식 문장을 프롬프트 형식 줄로 옮겼다(스킬 출력 규칙과 같음). 0.5.0·0.5.1·0.6.0·0.7.0·0.8.0·0.8.1·0.8.2·0.9.1·0.10.0·0.10.1·0.11.0은 `references/standalone-validation.md`·`references/static-finding-assessment.md`를 바꾸지
      않았다.
 
    상류 저장소에서 `git diff npm-v<이전> npm-v<새 버전> -- <원본 파일>`로 원본을 보고, 바뀌었으면 리터럴과 복사
@@ -347,6 +350,16 @@ tarball을 교체하지 말고 새 버전을 올린다 — 사용자가 체크�
    | npm 0.14.1·0.13.0 | `repro-u4`(OK 95)·`repro-u1`(96)·`repro-u7`(76)·`repro-u5`(714)·`repro-u8`(350) 모두 exit 0, FAIL·SKIP·NOTE 0. `repro-u3` 관측 S5 0·S6 0·S9 1·S9b 0 |
    | npm 0.12.1 | `repro-u8`(343)만 다르고 나머지 같은 수치. 모두 exit 0 |
    | npm 0.10.1 | `repro-u4`(90)·`repro-u8`(343)만 다르고 나머지 같은 수치. 모두 exit 0 |
+
+   npm 0.15.0 정합(2026-12-21)에서는 수정 전 스킬이 0.15.0에서 `repro-u4`(FAIL 28)·`repro-u8`(FAIL 93)·`repro-u3`에서 실패하고 `repro-u7`이 16건을 건너뛰었다.
+   상류가 Python 워크벤치·봉인기·검증기·DB 사본 스크립트를 지웠기 때문이다(#3713). 시험 스크립트는 파일 존재로 Python·Node 경로를 고른다.
+   한 버전만 돌리면 다른 경로의 결함이 숨는다(이번에 u4 Python 경로 함수의 자기 재귀가 0.14.1 이하 매트릭스에서만 드러났다). 반드시 네 버전을 모두 돌린다.
+
+   | 설치본 | 결과 |
+   | --- | --- |
+   | npm 0.15.0 | `repro-u4`(OK 96)·`repro-u1`(99)·`repro-u7`(82)·`repro-u5`(716)·`repro-u8`(350) 모두 exit 0, FAIL·SKIP·NOTE 0. `repro-u3` 관측 S5 0·S6 0·S9 1·S9b 0 |
+   | npm 0.14.1·0.13.0 | `repro-u4`(95)·`repro-u1`(97)만 다르고 나머지 같은 수치. 모두 exit 0 |
+   | npm 0.10.1 | `repro-u4`(90)·`repro-u1`(97)·`repro-u8`(343)만 다르고 나머지 같은 수치. 모두 exit 0 |
 3. 변화가 있으면 해당 SKILL.md와 매뉴얼(특히 3.4절 표)을 갱신. 스캔 스킬의 버전 경고 기준
    (매니페스트 축)과 각 스킬의 "기준 실측 버전"(npm 축)을 함께 올린다.
 4. 새 버전으로 재배포하고 릴리즈 노트에 검증된 조합을 갱신.

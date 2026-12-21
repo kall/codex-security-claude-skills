@@ -978,8 +978,8 @@ if [ -z "$PLUGIN" ]; then
     PLUGIN="$NPM_ROOT/@openai/codex-security/_bundled_plugin"
   fi
 fi
-if [ -n "$PLUGIN" ] && [ ! -f "$PLUGIN/scripts/workbench_db.py" ]; then
-  missing "플러그인 경로에 scripts/workbench_db.py 가 없습니다: $PLUGIN"
+if [ -n "$PLUGIN" ] && [ ! -f "$PLUGIN/scripts/workbench_db.py" ] && [ ! -f "$PLUGIN/scripts/workbench_db.mjs" ]; then
+  missing "플러그인 경로에 scripts/workbench_db.py 도 workbench_db.mjs(npm 0.15.0+)도 없습니다: $PLUGIN"
   PLUGIN=""
 fi
 # 상류 dist: npm 패키지 레이아웃(<pkg>/_bundled_plugin 의 형제 <pkg>/dist)만 자동 인식한다.
@@ -1461,7 +1461,25 @@ elif ! command -v git >/dev/null 2>&1; then
 else
   WB_STATE="$RUN/wb-state"
   mkdir -p "$WB_STATE"; chmod 700 "$WB_STATE"
-  wb() { CODEX_SECURITY_STATE_DIR="$WB_STATE" PY "$PLUGIN/scripts/workbench_db.py" "$@"; }
+  if [ -f "$PLUGIN/scripts/workbench_db.py" ]; then
+    wb() { CODEX_SECURITY_STATE_DIR="$WB_STATE" PY "$PLUGIN/scripts/workbench_db.py" "$@"; }
+  else # npm 0.15.0(상류 #3713): Node 워크벤치
+    wb() { CODEX_SECURITY_STATE_DIR="$WB_STATE" node "$PLUGIN/scripts/workbench_db.mjs" "$@"; }
+  fi
+  # U0a. 스킬의 related 지원 프로브(scan-match SKILL "저장 전 능력 프로브"). 도움말의 공백을 정규화한 뒤
+  #      세 문구 중 하나가 있어야 한다: 0.13.0 이하 "Comparison payload supports related findings.",
+  #      0.14.x "…; related is optional." (#3027), 0.15.0 Node "The related array is optional."(실측).
+  #      어느 쪽도 없으면 스킬은 related 를 빼고 저장한다 — 상류 도움말이 또 바뀐 것이다.
+  U0_HELP="$(wb save-scan-comparison --help 2>&1 | tr -s '[:space:]' ' ')"
+  case "$U0_HELP" in
+    *"Comparison payload supports related findings."*|*"related is optional"*|*"related array is optional"*)
+      ok "U0a save-scan-comparison --help 에 related 지원 문구가 있음(스킬 프로브가 related 를 유지)" ;;
+    *) bad "U0a save-scan-comparison --help 에 related 지원 문구가 없음 — 스킬이 related 를 빼고 저장한다: ${U0_HELP:0:200}" ;;
+  esac
+  case "$U0_HELP" in
+    *--matches-json-stdin*) ok "U0b save-scan-comparison 이 --matches-json-stdin 을 받음" ;;
+    *) bad "U0b save-scan-comparison 도움말에 --matches-json-stdin 이 없음" ;;
+  esac
   WB_REPO="$RUN/wb-repo"
   mkdir -p "$WB_REPO/src"
   (
@@ -1545,7 +1563,12 @@ PYEOF
       | PY -c 'import json,sys; print(json.load(sys.stdin)["scanId"])')" || return 1
     wb get-scan --scan-id "$sid" >"$dir.get.json" || return 1
     PY "$RUN/wb-draft.py" "$dir" "$dir.get.json" "$PLUGIN" "$2" || return 1
-    PY "$PLUGIN/scripts/finalize_scan_contract.py" --scan-dir "$dir" >"$dir.seal.out" 2>&1 || return 1
+    if [ -f "$PLUGIN/scripts/finalize_scan_contract.py" ]; then
+      PY "$PLUGIN/scripts/finalize_scan_contract.py" --scan-dir "$dir" >"$dir.seal.out" 2>&1 || return 1
+    else
+      CODEX_MCP_NODE_PATH="$(command -v node)" "$PLUGIN/scripts/launch_codex_security_mcp" --helper finalize-scan-contract \
+        --scan-dir "$dir" >"$dir.seal.out" 2>&1 || return 1
+    fi
     wb complete-scan --scan-id "$sid" >"$dir.complete.out" 2>&1 || return 1
     printf '%s' "$sid"
   }

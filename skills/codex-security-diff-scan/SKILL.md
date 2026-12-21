@@ -202,6 +202,13 @@ finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블�
    그 경로는 head에 없으므로 위 삭제 파일과 같이 base 시점에서 읽는다. 로컬 패치 인벤토리는 0.13.0부터 무시되지 않은
    untracked 중첩 저장소 안의 파일도 넣는다(#3466). 전체 인벤토리 결과는 0.12.1과 바이트 단위로 같았다(이 저장소 74개,
    상류 저장소 1499개, 실측).
+
+   **취약점 체인(npm 0.15.0+, `references/chain-findings.md`가 있을 때만).** 상류 `compact-phases.md`는 discovery 단계에서
+   후보를 제출하기 전에 부모가 `chain-findings.md`를 읽고 배정 전체에 적용하라고 쓴다(#2950). 이 스킬도 원장을 만든 뒤
+   validation 전에 Phase 1 SKILL.md "4b. 취약점 체인"의 규칙으로 **1회** 수행한다. 새 체인은 원장에 새 후보 행으로 더하고
+   (validation·attack path는 다음 단계에서 다른 행과 함께 거친다), 시퀀스를 `summary`·`evidence`에 쓴다. 변경된 동작이 그
+   경로를 가능하게 하거나 강화하는 지점을 밝히고, 변경되지 않은 코드는 보조 근거로만 쓴다. 체인 후보에도 위 규칙대로
+   변경 파일 location을 하나 이상 둔다. 파일이 없는 사본(npm 0.14.1 이하)에서는 건너뛴다.
 3. **Validation (compact)** — Phase 1과 동일.
 4. **Attack Path (compact)** — Phase 1과 동일.
 5. **Canonical JSON** — Phase 1의 순서 있는 결과 매핑 적용. `coverage.mode`는 kind별 기대값
@@ -211,7 +218,8 @@ finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블�
 
 ## 완료 (Phase 1·2 준수)
 
-`bind-repo-scopes`(필요 시) → `coverage_reconcile.py`(정산 R9 + 경로 검사 R10) → `finalize_scan_contract.py`
+`bind-repo-scopes`(필요 시) → `coverage_reconcile.py`(정산 R9 + 경로 검사 R10) → 봉인(부트스트랩 `scanFinalizer`: `finalize_scan_contract.py`
+또는 npm 0.15.0의 `--helper finalize-scan-contract`)
 (리페어 루프 R12) → `workbench_glue.py complete`(게이트 실패 3선택지 분기). Phase 1·2 SKILL.md의
 해당 절차를 그대로 따른다.
 

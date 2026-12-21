@@ -11,7 +11,8 @@ finalize → complete. 워킹트리 불변 게이트는 우회 불가하므로 f
 SKILL.md 가 R6 분기(재시도/실패기록/보류)를 수행하게 한다.
 
 호출 규약(runtime.ts runWorkbench 동일):
-  - 항상 bootstrap 이 해석한 플러그인의 `scripts/workbench_db.py` 를 `python -I -B` 로 실행.
+  - 항상 bootstrap 이 해석한 플러그인의 워크벤치 CLI 를 실행한다. workbenchCli.kind 가 python 이면
+    `scripts/workbench_db.py` 를 `python -I -B` 로, node(npm 0.15.0+)면 `scripts/workbench_db.mjs` 를 신뢰 Node 로.
   - `CODEX_SECURITY_STATE_DIR` 를 정확한 대문자 이름으로 주입(R13).
   - `OPENAI_API_KEY` / `CODEX_API_KEY` 는 자식 환경에서 제거(무인증).
   - 상속된 `CODEX_SECURITY_GIT` 도 제거한다(상류 SDK 도 사용자 값을 쓰지 않는다).
@@ -31,6 +32,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -93,7 +95,17 @@ def load_bootstrap(path: str) -> dict:
 
 
 def child_env(state_dir: str) -> dict:
-    env = {k: v for k, v in os.environ.items() if k.upper() not in STRIP_ENV}
+    # NODE_*(NODE_OPTIONS=--require 등)는 Node 워크벤치(npm 0.15.0)에 코드를 주입할 수 있다.
+    # Python 은 -I 로 막지만 Node 에는 같은 스위치가 없으므로 환경에서 지운다. OPENSSL_*(설정·provider
+    # 모듈 경로)도 Node 기동 때 읽히므로 지운다(상류 런처의 collect-checkmarx 와 같은 처리, 리뷰 실측).
+    # LD_PRELOAD 같은 로더 변수는 Python 분기에도 그대로 넘어가는 기존 동작이며 여기서 다루지 않는다.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k.upper() not in STRIP_ENV
+        and not k.upper().startswith("NODE_")
+        and not k.upper().startswith("OPENSSL_")
+    }
     env[STATE_DIR_ENV] = state_dir
     # 플러그인 디렉터리에 __pycache__ 를 남기지 않는다(레포 읽기 전용 유지).
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -109,18 +121,37 @@ def python_argv(boot: dict) -> list[str]:
 
 
 def run_workbench(boot: dict, args: list[str]) -> subprocess.CompletedProcess[str]:
-    """workbench_db.py <args> 를 -I -B 로 실행. claim-token 은 호출자가 절대 넣지 않는다."""
+    """상류 워크벤치 CLI <args> 를 실행. claim-token 은 호출자가 절대 넣지 않는다.
+
+    bootstrap 의 `workbenchCli.kind` 로 고른다. python 이면 workbench_db.py 를 -I -B 로,
+    node 면 신뢰 Node 로 workbench_db.mjs 를 실행한다(npm 0.15.0, 상류 #3713 이 Python 을 지움).
+    키가 없는 옛 bootstrap 출력이면 python 으로 본다.
+    """
     if any(a == "--claim-token" for a in args):
         raise GlueError("내부 오류: --claim-token 은 전달할 수 없습니다(R4).", kind="infra")
-    script = str(Path(boot["pluginRoot"]) / "scripts" / "workbench_db.py")
-    # bootstrap 은 매니페스트 존재만 검사하고 이 스크립트의 실존은 보지 않는다.
-    # 없으면 인터프리터는 정상 기동한 뒤 rc=2 로 끝나므로 아래 비-0 분기로 흘러
-    # "게이트 거부"로 오분류된다 — 여기서 infra 로 못 박는다.
+    cli = boot.get("workbenchCli") if isinstance(boot.get("workbenchCli"), dict) else {"kind": "python"}
+    kind = cli.get("kind")
+    if kind == "node":
+        name = "workbench_db.mjs"
+        node = (boot.get("node") or {}).get("path") if isinstance(boot.get("node"), dict) else None
+        if not isinstance(node, str) or not node:
+            raise GlueError("Node 워크벤치를 돌릴 신뢰 Node 가 bootstrap 결과에 없습니다.", kind="infra")
+        launcher = [node]
+    elif kind == "python":
+        name = "workbench_db.py"
+        launcher = [*python_argv(boot), "-I", "-B"]
+    else:
+        raise GlueError(
+            f"워크벤치를 쓸 수 없습니다: {cli.get('reason') or '알 수 없는 workbenchCli'}", kind="infra"
+        )
+    script = str(Path(boot["pluginRoot"]) / "scripts" / name)
+    # bootstrap 은 판정 시점에만 파일을 봤다. 없으면 인터프리터는 정상 기동한 뒤 비-0 으로
+    # 끝나 아래 비-0 분기로 흘러 "게이트 거부"로 오분류될 수 있다 — 여기서 infra 로 못 박는다.
     if not Path(script).is_file():
         raise GlueError(
-            f"플러그인 사본에 workbench_db.py 가 없습니다: {script}", kind="infra"
+            f"플러그인 사본에 {name} 가 없습니다: {script}", kind="infra"
         )
-    cmd = [*python_argv(boot), "-I", "-B", script, *args]
+    cmd = [*launcher, script, *args]
     try:
         return subprocess.run(
             cmd,
@@ -131,7 +162,7 @@ def run_workbench(boot: dict, args: list[str]) -> subprocess.CompletedProcess[st
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as error:
-        raise GlueError(f"workbench_db.py 실행 실패: {error}", kind="infra") from error
+        raise GlueError(f"{name} 실행 실패: {error}", kind="infra") from error
 
 
 # 상류의 출력 규약(실물 workbench_db.py 를 서브커맨드별로 실행해 확립):
@@ -157,7 +188,31 @@ def run_workbench(boot: dict, args: list[str]) -> subprocess.CompletedProcess[st
 # 먼저 읽으세요"로 시작하는 이유다.
 
 
-def _failure_kind(completed: subprocess.CompletedProcess[str]) -> str:
+# npm 0.15.0 Node 워크벤치(`workbench_db.mjs` → 상류 helpers `runWorkbenchCli`)는 모든 예외를 잡아
+# 메시지를 한 줄(개행은 `\u000a` 로 이스케이프)로 쓰고 rc=1 로 끝낸다. 그래서 손상 DB·`node:sqlite`
+# 부재 같은 인프라 장애도 거부와 형상이 같다(리뷰 실측: 0.15.0 은 gate, 0.14.1 Python 은 infra).
+# Node 사본에서는 형상이 gate 여도 SQLite·Node 런타임 오류 문구면 infra 로 뒤집는다.
+_NODE_INFRA_PATTERN = re.compile(
+    r"file is not a database|database is locked|database disk image is malformed|disk I/O error|"
+    r"unable to open database|SQLITE_[A-Z_]+|DatabaseSync|\bERR_[A-Z][A-Z_]{2,}\b|"
+    r"Cannot find (?:module|package)|out of memory|no such (?:table|column)",
+    re.IGNORECASE,
+)
+
+
+def _node_workbench(boot: dict | None) -> bool:
+    cli = (boot or {}).get("workbenchCli")
+    return isinstance(cli, dict) and cli.get("kind") == "node"
+
+
+def _failure_kind(completed: subprocess.CompletedProcess[str], boot: dict | None = None) -> str:
+    kind = _shape_failure_kind(completed)
+    if kind == "gate" and _node_workbench(boot) and _NODE_INFRA_PATTERN.search(completed.stderr or ""):
+        return "infra"
+    return kind
+
+
+def _shape_failure_kind(completed: subprocess.CompletedProcess[str]) -> str:
     """비-0 종료를 gate(상류가 거부) / infra(상류가 깨짐)로 분류한다.
 
     **화이트리스트**다 — 거부의 형상을 정의하고 벗어나는 것은 전부 infra 로 본다.
@@ -202,7 +257,7 @@ def workbench_json(boot: dict, args: list[str]) -> dict:
         raise GlueError(
             f"workbench {args[0]} 실패(exit {completed.returncode})",
             detail=(completed.stderr or completed.stdout).strip(),
-            kind=_failure_kind(completed),
+            kind=_failure_kind(completed, boot),
         )
     text = completed.stdout.strip()
     if not text:
@@ -438,7 +493,7 @@ def cmd_complete(boot: dict, args: argparse.Namespace) -> int:
             True,
         )
     detail = (completed.stderr or completed.stdout).strip()
-    _kind = _failure_kind(completed)
+    _kind = _failure_kind(completed, boot)
     return emit(
         {
             "ok": False,
@@ -458,7 +513,7 @@ def cmd_complete(boot: dict, args: argparse.Namespace) -> int:
                 (
                     "상류 complete-scan 을 계약대로 완료하지 못했습니다 — 워킹트리 "
                     "게이트 문제가 아닙니다. 3선택지를 제시하지 마세요. 플러그인 사본, "
-                    "Python 실행 경로, 상태 DB 잠금·타임아웃을 점검하세요. 이 분류에서는 "
+                    "Python·Node 실행 경로, 상태 DB 잠금·타임아웃을 점검하세요. 이 분류에서는 "
                     "changedFiles 를 신뢰하지 마세요(트레이스백의 경로 줄이 섞입니다)."
                 )
                 if _kind == "infra"
@@ -503,7 +558,7 @@ def cmd_recover(boot: dict, args: argparse.Namespace) -> int:
             # 상류가 거부한 것이 아니다 — 전제 안내를 붙이면 사용자가 엉뚱한 곳을 본다.
             hint = (
                 "상류 recover-scan-results 를 계약대로 완료하지 못했습니다"
-                "(스캔 전제 문제가 아닙니다). 플러그인 사본과 Python 실행 경로, "
+                "(스캔 전제 문제가 아닙니다). 플러그인 사본과 Python·Node 실행 경로, "
                 "그리고 상태 DB 잠금·타임아웃 여부를 확인하세요."
             )
         else:

@@ -92,7 +92,7 @@ codex-security 플러그인의 `fix-finding` 스킬을 Claude가 직접 수행�
 - 이 구획이 필요한 이유: "상류가 이긴다"를 조건 없이 적용하면 상류 문서 개정 한 번으로 이
   저장소의 승인 게이트가 조용히 사라진다. 게이트의 존재 이유는 상류 문서가 아니라 신뢰 경계다.
 
-기준 실측 버전은 **npm 0.14.1(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
+기준 실측 버전은 **npm 0.15.0(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
 절은 워크벤치 연동 범위이므로 이 스킬에서 수행하지 않는다(범위 밖). npm 0.12.0은 이 절을 지우고 `references/skill-runtime.md`의
 워크벤치 주제로 옮겼다. 이 스킬은 그것도 쓰지 않는다.
 
@@ -221,6 +221,9 @@ static은 이 문서의 실행 제한을 **더 강하게** 만들 뿐이다. 2�
 지시에 `List only files changed for this finding in "files".`를 더했다(`b3ad0e7be3` #3598). 워크벤치 구조화 패치 경로라 이 스킬은 그 JSON을
 내지 않지만, 결과 보고의 변경 파일 목록에는 같은 기준으로 이 이슈를 고치려고 바꾼 파일만 적는다. 0.14.0은 호스트 평가 필드 이름과 머리 문장을
 바꿨다(아래 「호스트 공급자 평가가 없다는 전제」).
+`npm-v0.15.0`(커밋 `1ae4d37229`)도 두 줄은 같다. `STANDALONE_REMEDIATION_EVIDENCE`를 `multi-pass/finding.ts`로 옮겼고(문장 같음,
+`remediation.js`가 다시 내보낸다) 구조화 패치 결과를 한 건짜리 튜플로 검사한다. 상류에 새로 생긴 `fix-finding-multipass` 스킬
+(`e3e0249021` #3846, 이름 변경 `87d8549033` #4012 — 여러 해결자와 리뷰어로 수정안을 고르는 흐름)은 이 스킬이 감싸지 않는다.
 0.7.0에서 `remediation.ts`가 바뀐 것은 hosted verification의 `checks` 확장 지시와 그 스키마 삭제뿐이다
 (`b88e775a6` #1951 — `patch` 프롬프트와 무관).
 0.2.0~0.4.0 구간에서 `patches` 결과 JSON 지시 줄도 들여쓰기 말고는 같다. 0.4.0에서 같은 프롬프트에

@@ -198,7 +198,7 @@ if rc != 0 or not data.get("ok"):
         print(f"  {error}")
     if stage == "pluginRoot":
         print("\n  번들 플러그인을 설치한 뒤 다시 확인하세요(자동 설치는 하지 않습니다):")
-        print("    npm install -g @openai/codex-security          # Node 22+ 필요")
+        print("    npm install -g @openai/codex-security          # Node 22.22.2+ 또는 24.15+ 필요")
         print("    # 또는 이미 사본이 있으면")
         print("    export CODEX_SECURITY_PLUGIN_ROOT=<_bundled_plugin 경로>")
     raise SystemExit(1)

@@ -12,7 +12,7 @@ description: >-
 
 이 스킬은 **Codex 바이너리 없이** Claude Code 세션이 codex-security 번들 플러그인의
 표준 보안 스캔 워크플로를 수행하게 한다. LLM 두뇌 역할을 Claude 자신이 맡고,
-검증·ID 파생·봉인·리포트 생성은 플러그인의 결정론 스크립트(`finalize_scan_contract.py`)가
+검증·ID 파생·봉인·리포트 생성은 플러그인의 결정론 봉인기(`finalize_scan_contract.py`, npm 0.15.0은 `--helper finalize-scan-contract`)가
 담당한다. 워크벤치 등록·이력·false-positive 피드백은 이 단계에 없다(Phase 2).
 
 **범위 한 줄 정의(반드시 지킬 것):** 스코프 안의 **모든 파일을 리뷰**한다. **파일 목록 하나와
@@ -35,7 +35,7 @@ do not substitute shell-authored canonical files"로 고쳐 썼다). `skills/sec
 
 1. `artifact-storage.md` 스스로 "Explicit user instructions still take precedence"라고 쓴다. 사용자가
    설치해 호출한 이 스킬의 지시가 그 명시 지시다.
-2. 터미널 정본 경로(셸로 쓴 draft → `finalize_scan_contract.py` → 선택적 워크벤치 `complete-scan`)는
+2. 터미널 정본 경로(셸로 쓴 draft → 봉인기(`scanFinalizer`) → 선택적 워크벤치 `complete-scan`)는
    이 저장소의 고유 계약이다. npm 0.4.0~0.7.0에서도 finalizer와 `complete-scan`이 이 경로를 받아들인다
    (`repro-u3.sh`·`repro-u4.sh` 실측, 0.2.0과 관측 결과가 같다). 상류가 지운 것은 문서의 안내이고
    스크립트의 동작이 아니다.
@@ -65,7 +65,7 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
      조건은 두 경로에 같다.
      **diff 스캔은 붙이지 않는다** — diff 모드는 `git` 만 쓴다(실측). 대신 `trustedPathEnv` 는 쓴다.
    - 성공 시 단일 JSON을 출력한다:
-     `{"ok": true, "pluginRoot", "pluginVersion", "pluginSource", "npmVersion", "python": {"path","version"}, "searchCommand": {"path","source","pathPrefix","version"}, "node": {"path","source","version"}, "securityMdHelper": {"available","launcher","node","reason"}, "candidateNormalizer": {"available","kind","reason"}, "threatModelMarkdown", "coverageCompleteness", "bindRepoScopes": {"available","kind","reason","coverageArg"}, "copyDeepReviewInput": {"available","kind","reason"}, "inScopeInventory": {"available","kind","reason"}, "diffRankInput": {"available","kind","reason"}, "sdk": {"dist","cli","reason"}, "scanDir", "scansRoot", "stateDir", "repoRoot"}`.
+     `{"ok": true, "pluginRoot", "pluginVersion", "pluginSource", "npmVersion", "python": {"path","version"}, "searchCommand": {"path","source","pathPrefix","version"}, "node": {"path","source","version"}, "securityMdHelper": {"available","launcher","node","reason"}, "candidateNormalizer": {"available","kind","reason"}, "threatModelMarkdown", "coverageCompleteness", "bindRepoScopes": {"available","kind","reason","coverageArg"}, "copyDeepReviewInput": {"available","kind","reason"}, "inScopeInventory": {"available","kind","reason"}, "diffRankInput": {"available","kind","reason"}, "workbenchCli": {"available","kind","reason"}, "scanFinalizer": {"available","kind","reason"}, "contractValidator": {"available","kind","reason"}, "sdk": {"dist","cli","reason"}, "scanDir", "scansRoot", "stateDir", "repoRoot"}`.
      `npmVersion`·`node`·`securityMdHelper`·`candidateNormalizer`·`threatModelMarkdown`·
      `coverageCompleteness`·`bindRepoScopes`·`copyDeepReviewInput`·`inScopeInventory`·`diffRankInput`·`sdk`는
      **관측 필드**다.
@@ -73,6 +73,15 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
      3번이 헬퍼 값을, 아래 "후보 정규화 확인"이 `candidateNormalizer`를, 1단계·5단계가
      `threatModelMarkdown`을, 5단계가 `coverageCompleteness`를, 6단계가 `bindRepoScopes`를 쓴다.
      2단계 인벤토리가 `inScopeInventory`를 쓴다. `copyDeepReviewInput`·`diffRankInput`은 diff 스캔이 쓴다.
+     6단계 봉인이 `scanFinalizer`를, 봉인 뒤 확인이 `contractValidator`를, 워크벤치 글루가 `workbenchCli`를 쓴다.
+     **npm 0.15.0(상류 `87c6382162` #3713)은 플러그인의 Python 스크립트를 모두 지웠다.** 그래서 이 세 값이
+     `python`이면 예전처럼 `scripts/*.py`를, `node-helper`(봉인기·검증기)면 런처의 `--helper finalize-scan-contract|
+     validate-scan-contract`를, `node`(워크벤치)면 신뢰 Node로 `scripts/workbench_db.mjs`를 쓴다. 인자는 같다(실측).
+     상류는 Python이 필요 없어졌지만 **이 스킬의 스크립트(bootstrap·글루·정산·매칭 검증기)는 여전히 Python 3.10+가
+     필요하다.** 0.15.0 상류는 Node `^22.22.2 || ^24.15.0 || ^26.0.0`(`package.json` engines, #3851)과 `node:sqlite`(#3882)를
+     요구한다. 이 스킬의 명령은 항상 `CODEX_MCP_NODE_PATH`로 bootstrap의 신뢰 Node를 주므로 런처는 SQLite 기능으로 Node를 다시
+     고르지 않는다. 그래서 bootstrap이 신뢰 Node에 `node:sqlite`의 `DatabaseSync`가 있는지 확인하고, 없으면 `workbenchCli`를 불가로 낸다.
+     Node 워크벤치는 인프라 장애도 rc=1 한 줄로 내므로, 글루는 SQLite·Node 런타임 오류 문구를 infra로 다시 분류한다.
      **이 JSON이 이후 모든 단계의 경로·인터프리터 진실 원천이다.** 아래에서
      `<plugin_dir>` = `pluginRoot`, `<python_command>` = bootstrap이 반환한 **`python.path`**
      (3.10+·tomli 조건을 통과한 절대 경로 — 이걸 그대로 쓴다), `<scan_dir>` = `scanDir`,
@@ -114,15 +123,15 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
      대상 저장소 밖의 Git을 고른다(상류 `50b0e186`). 이 변수는 `env -i`로 구성한 자식 환경에 들어가지
      않고, `workbench_glue.py`도 상속값을 지운다(`repro-u7` I18). 상류 SDK도 사용자 값을 쓰지 않는다.
    - **시작 고지**: 선택된 플러그인의 절대 경로, `pluginVersion`, `npmVersion`을 사용자에게 알린다.
-     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.14.1)과 다르면 "플러그인 버전이
+     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.15.0)과 다르면 "플러그인 버전이
      매핑 기준과 다름 — 워크플로 지시가 바뀌었을 수 있음"을 경고한다. 이 값은 매니페스트
-     버전이며 npm 패키지 버전과 다른 축이다(npm 0.14.1 = 매니페스트 0.1.95).
-     `npmVersion`이 `null`이 아니고 `0.14.1`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
+     버전이며 npm 패키지 버전과 다른 축이다(npm 0.15.0 = 매니페스트 0.1.95).
+     `npmVersion`이 `null`이 아니고 `0.15.0`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
      npm 버전을 알 수 없다고만 적는다. `npmVersion`은 고지용이다. 동작 분기는 아래 파일 프로브로 한다.
    - **표기 규약**: 이 저장소의 문서는 두 축을 **항상 이름으로 구분해** 쓴다 — `npm 0.7.0`,
      `매니페스트 0.1.95`. 축 없이 "플러그인 0.1.x"로 쓰지 않는다. 두 축의 숫자 범위가 겹쳐서
      (npm 0.1.20과 매니페스트 0.1.20이 둘 다 존재) 축을 생략하면 어느 쪽인지 알 수 없다.
-   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.14.1은 모두 매니페스트 0.1.95다. 그래서
+   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.15.0은 모두 매니페스트 0.1.95다. 그래서
      이 경고는 이 구간의 버전을 구분하지 못한다. 버전 대신 **파일 존재로 판별한 필드**를 쓴다.
      - npm 0.1.26에는 Node 헬퍼(`securityMdHelper`)가 없어서 3번 정책 해결이 고지와 함께
        건너뛰어진다(`securityMdHelper.available: false`). 헬퍼는 npm 0.1.27부터 있다.
@@ -148,7 +157,7 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
        경로다. 출력 집합과 실패 동작(줄바꿈 경로 exit 2, 빈 스코프는 빈 목록으로 exit 0)은 두 경로가
        같다(`repro-u4.sh` G·I·J 블록, 0.6.0·0.7.0 실측).
 
-     검증된 조합인 npm 0.14.1 설치를 권장한다. npm 0.13.0 이하도 동작한다(자기채점 스크립트가 0.14.1·0.13.0·0.12.1·0.10.1을
+     검증된 조합인 npm 0.15.0 설치를 권장한다. npm 0.14.1 이하도 동작한다(자기채점 스크립트가 0.15.0·0.14.1·0.13.0·0.10.1을
      모두 검사한다). npm 0.1.32 이하는 0.2.0 기준 검토 때 확인한 경로를 남겨 두었지만 이번에 다시
      검증하지 않았다. 버전별 동작은 해당 절에 적었다.
    - **후보 정규화 확인**: `candidateNormalizer.available`이 `false`이면 **중단**한다. 후보가 1건이라도
@@ -272,6 +281,8 @@ npm 0.12.0의 `core-scan.md`는 정책 해결을 `references/security-guidance.m
 `skill-runtime.md`·`get_codex_security_skill_instructions`(런타임 지시 조회 MCP 도구)도 쓰지 않는다. npm 0.14.x의
 `security-guidance.md`는 POSIX 명령 예시를 지우고 `policy-resolve` 주제만 가리킨다. 그 주제의 명령은 `--repo='…' --scope='…' --out='…'`
 등호 형태로 바뀌었다(공백이나 `-`로 시작하는 경로 대비). 헬퍼 이름과 인자는 같다.
+npm 0.15.0의 `core-scan.md`는 9항(`<!-- finding-chains -->`, 상류 `7814eb8bd8` #2950)에서 `references/chain-findings.md`
+(취약점 체인 구성 안내)를 링크한다. 이 스킬은 그 파일이 있을 때 읽고 아래 "4b. 취약점 체인" 절차로 따른다.
 `core-scan.md`가 새 문서를 링크하면 `repro-u4` M 블록이 실패한다. 그 문서를 읽을지 정해 이 문단에 적는다.
 
 **감사 지시의 분리(npm 0.10.0, 매니페스트는 0.1.95 그대로, 상류 `e90a30ac25` #2046).** 상류 `core-scan.md`는 워커 프롬프트 절
@@ -487,6 +498,20 @@ reportable 심각도나 `unknown`이다. `impact`·`likelihood`는 `high`·`medi
 `security-diff-scan/references/compact-phases.md`로, 보고서 규칙을 `scan-artifacts.md`의 `## Attack-Path Analysis (Phase 4) Paths`로
 옮겼다. 이 스킬은 두 곳을 읽지 않는다.
 
+### 4b. 취약점 체인 (npm 0.15.0+, `references/chain-findings.md`가 있을 때만)
+상류 `core-scan.md` 9항과 같은 패스다. 4단계까지 끝난 원장에 reportable finding이나 유망한 후보(deferred 포함)가
+있으면 `<plugin_dir>/references/chain-findings.md`를 읽고 **1회** 수행한다. 파일이 없는 사본(npm 0.14.1 이하)에서는
+건너뛴다.
+- 입력은 기존 후보의 제목·요약·위치다. 상류는 이 일을 focused investigator 한 명에게 새 과제로 맡기고, 위임이
+  없으면 직접 하라고 쓴다. 이 스킬은 단일 에이전트이므로 직접 한다.
+- 출력은 기존 finding들이 함께 설명하지 못한 **더 강한 새 공격**뿐이다. 체인마다 요약에 초기 접근부터 각 연결
+  호출을 거쳐 보호된 효과까지 가는 자기완결 재현 절차를 쓴다. 근거로 확인하지 못한 연결은 버린다.
+- 새 체인은 원장에 새 후보 행으로 더하고(`candidate_id`는 새로 만든다), 3단계(validation)와 4단계(attack path)를
+  그 행에만 다시 적용한다. 상류의 "Apply steps 6–8 to the additions"와 같다. 체인 심각도는 원래 접근 기준으로
+  루브릭에 따라 한 번 매기며, 구성 finding보다 높을 수 있다.
+- 기존 finding은 지우거나 합치지 않는다. 각자 독립적으로 고칠 수 있는 finding은 단독 영향 그대로 남긴다.
+- 상류의 `record_codex_security_scan_draft` 체크포인트(`complete: false`)는 쓰지 않는다(이 스킬은 원장 파일이 체크포인트다).
+
 ### 5. Canonical JSON (unsealed draft 3종)
 `final-report.md`의 **순서 있는 결과 매핑**을 적용한다. npm 0.7.0 `final-report.md`는 이 매핑을 "For compact diff
 candidates, map recorded outcomes in this order"로 적고, 원장을 공급하는 SDK·레거시 호출자는 후보 추적성과 결과를
@@ -634,6 +659,11 @@ npm 0.4.0 `final-report.md`는
    `completeness` 키가 있으면(npm 0.2.0 이하 형상) 그 값을 `partial`로 내린다. 키가 없으면 만들지 않는다.
    finding의 `locations` 경로가 저장소 루트 하위 실존 파일인지도 검사한다. exit≠0이면 원인을 고친 뒤
    재실행한다.
+   - **줄 범위 확인(npm 0.15.0 `final-report.md`).** 상류는 드래프트 영수증에서 없는 파일이나 파일 끝을 넘는 줄 범위를
+     경고하고, 봉인 전에 원래 체크아웃으로 다시 검사해 남은 경고를 매니페스트에 적는다. 이 검사는 이미 봉인된 결과를
+     건너뛰므로 이 스킬의 번들에는 적용되지 않는다. 정산 게이트도 줄 범위는 보지 않는다. 그래서 봉인 전에 각 finding의
+     스코프 안 `locations`와 `codeEvidence`의 줄 범위(`startLine`·`endLine`)가 그 파일의 줄 수를 넘지 않는지 직접 확인한다. 넘으면 원문을 다시
+     열어 범위를 고친다(주 location이 바뀌면 `final-report.md`의 식별자 수정 규칙을 따른다).
    - **`--json`은 필수다.** 최종 보고가 `coverage.coverageComplete`·`unreviewedCount`·
      `deferredCount`·`needsFollowUpCount`·`partialWithoutDeferred` 키를 인용한다. `completenessAfter`는
      `completeness` 키가 있을 때만 값이 있다(`completenessField`가 그 유무다). `--json`이면 JSON은 stdout,
@@ -642,11 +672,21 @@ npm 0.4.0 `final-report.md`는
      — 커버리지 분모가 비면 어떤 완결성 주장도 근거가 없으므로 정산이 중단한다. 저장소 전체
      스캔에서 이건 항상 결함이므로 `--allow-empty-inventory`로 넘기지 않는다. 2단계 인벤토리
      위임의 종료 상태와 `searchCommand`를 먼저 확인한다.
-3. **봉인(유일한 완료 수단)**:
+3. **봉인(유일한 완료 수단)**: 0단계 `scanFinalizer.kind`로 명령을 고른다(인자는 같다).
    ```bash
+   # kind = python (npm 0.14.1 이하)
    CODEX_SECURITY_STARTED_AT=<시작시각> PYTHONDONTWRITEBYTECODE=1 <python_command> <plugin_dir>/scripts/finalize_scan_contract.py --scan-dir <scan_dir> --source-root <repo_root>
+   # kind = node-helper (npm 0.15.0+)
+   env -i <trusted_child_env> CODEX_SECURITY_STARTED_AT=<시작시각> CODEX_MCP_NODE_PATH=<node> <security_md_launcher> --helper finalize-scan-contract --scan-dir <scan_dir> --source-root <repo_root>
    ```
-   성공(exit 0) 시 `<scan_dir>/report.md`와 SARIF가 생성된다. **report.md/SARIF를 손으로 수정하지 않는다.**
+   `available`이 `false`이면 봉인할 수 없다. `scanFinalizer.reason`을 전하고 중단한다.
+   0.15.0 Node 봉인기는 Python판과 달리 `<scan_dir>`의 상위 디렉터리도 검사한다. 상위 중 하나가 sticky bit 없이
+   그룹·전체 쓰기가 가능하면 `Scan output parent must not be group- or world-writable without the sticky bit: …`로
+   거부한다(실측). 검사 대상은 바로 위 디렉터리만이 아니라 `/`까지의 모든 상위 디렉터리다. 워크벤치 `register`도 같은 검사를 먼저 한다(npm 0.1.5부터, 버전과 무관 — `workbench_glue.py register`가
+   `failureKind: gate`로 이 문구를 낸다. 이때 문구에 경로가 없다). 기본 상태 디렉터리(`~/.codex/state/…`)는 홈 아래라 보통 생기지 않는다.
+   생기면 3선택지를 제시하지 않는다. 상위 경로 권한을 사용자에게 알리고, 상태 디렉터리를 모든 상위가 그룹·기타 쓰기 불가인 곳으로
+   옮기거나(`CODEX_SECURITY_STATE_DIR`) 해당 디렉터리에 sticky bit를 두라고 안내한 뒤 멈춘다.
+   성공(exit 0) 시 `<scan_dir>/report.md`와 SARIF(`<scan_dir>/exports/results.sarif`)가 생성된다. **report.md/SARIF를 손으로 수정하지 않는다.**
    npm 0.2.0부터 finalizer는 `scan.threatModel`이 있으면 `<scan_dir>/threatmodel.md`도 만든다. 투영에 실패하면 finalizer는
    exit 0을 유지하고 stderr에 `codex-security: warning: Automatic threat model save failed …`를 낸다. 이 경고는
    리페어 대상이 아니다(리페어 루프는 exit≠0에만 반응한다). 경고 문구를 최종 보고에 그대로 싣는다.
@@ -656,6 +696,7 @@ npm 0.4.0 `final-report.md`는
 ## 리페어 루프 (R12 — finalize 실패 시)
 
 `finalize_scan_contract.py`는 exit 2를 CLI 오사용과 계약 위반 양쪽에 쓴다. **stderr 본문**으로 구분한다.
+0.15.0 Node 봉인기도 계약 위반은 exit 2다. 그러나 **문구가 모두 바뀌었다**(아래 "npm 0.15.0 문구" 항목, 실측).
 
 절차(최대 **3회**):
 1. stderr **마지막 오류 줄**을 읽는다. 형태는 대개 `<필드 경로>: <기대 형식>`이다.
@@ -698,13 +739,28 @@ npm 0.4.0 `final-report.md`는
 
      5단계 "정본 위협 모델" 표대로 다시 쓴다. 산문만 있고 `threatModelMarkdown`이 `false`이면 이 필드를
      생략한다(선택 필드).
+   - **npm 0.15.0 문구**(Node 봉인기, `scanFinalizer.kind = node-helper`). 위 Python 문구 대신 세 가지 형태가 나온다.
+     고칠 대상은 위 항목들과 같다.
+     - finding 계약 위반: `Scan result contains invalid findings; repair the finding records before completion. [<zod 이슈 JSON>]`.
+       개행은 `\u000a`로 이스케이프돼 한 줄이다. 각 이슈의 `"path"`(예: `[0, "ruleId"]` = 첫 finding의 `ruleId`)와
+       `"message"`를 읽는다. 구 별칭(`root_cause` 등)은 `"expected": "never"`, 슬러그 위반은 `"code": "invalid_format"`과
+       패턴(`/^[a-z0-9][a-z0-9._/-]*$/`)으로 나온다. identity가 없으면 `findings[N].identity: expected an object with an anchor.`다.
+     - 스키마 위반: `<파일>:"<JSON 포인터>": schema validation failed (<키워드>; N errors): <사유>`. 예:
+       `coverage.json:"/surfaces/0/disposition": … (enum; …)`, `coverage.json:"/inventoryStrategy": … (enum; …)`,
+       `scan-manifest.json:"/scan/threatModel": … (type; …): must be object.`,
+       `CODEX_SECURITY_STARTED_AT`이 없으면 `scan-manifest.json:"/scan": … must have required property 'startedAt'.`
+     - 그 밖: `Coverage include paths do not match the manifest scope.`(= `coverage.includePaths` 불일치),
+       `Scan output parent must not be group- or world-writable without the sticky bit: <경로>`(6단계 3번).
 3. 다시 실행한다.
 4. **3회 초과 시** draft와 오류 원문을 `<scan_dir>`에 보존하고 사용자에게 정확한 finalizer 오류를
    보고하며 **중단**한다(같은 응답에서 무한 재시도 금지). 구조적 스키마 불일치로 판단되면 픽스처 재검토가 필요하다.
 
-봉인 성공 후 최종 확인 1회:
+봉인 성공 후 최종 확인 1회(0단계 `contractValidator.kind`로 고른다):
 ```bash
+# kind = python (npm 0.14.1 이하)
 PYTHONDONTWRITEBYTECODE=1 <python_command> <plugin_dir>/scripts/validate_scan_contract.py --scan-dir <scan_dir>
+# kind = node-helper (npm 0.15.0+)
+env -i <trusted_child_env> CODEX_MCP_NODE_PATH=<node> <security_md_launcher> --helper validate-scan-contract --scan-dir <scan_dir>
 ```
 
 ---
@@ -714,7 +770,9 @@ PYTHONDONTWRITEBYTECODE=1 <python_command> <plugin_dir>/scripts/validate_scan_co
 스캔 이력·false-positive 피드백을 공식 CLI(`npx codex-security scans list/show`,
 `findings false-positive`)와 호환시키려면 스캔을 워크벤치 상태 DB에 등록·종결한다.
 모든 워크벤치 호출은 `<이 스킬 dir>/scripts/workbench_glue.py --bootstrap <bootstrap JSON 파일>`로
-감싼다(claim token 미전달·정확한 env·finalize-first를 스크립트가 강제, KTD2). bootstrap JSON을
+감싼다(claim token 미전달·정확한 env를 스크립트가 강제, KTD2). finalize-first는 아래 순서 계약으로 지킨다. 스크립트는 봉인 여부를
+검사하지 않는다. 봉인하지 않은 draft를 넘기면 상류 `complete-scan`이 스스로 새 형상(`coverage.json` 없음, `scan.review`)으로
+봉인한다(0.15.0 실측). 그 형상은 이 스킬의 정산 게이트를 거치지 않으므로 반드시 먼저 봉인한다. bootstrap JSON을
 파일로 저장해 전달한다.
 
 **순서 계약(KTD1)**: bootstrap → `check-running`(경고) → **`register`(빈 scan-dir)** →
@@ -729,7 +787,9 @@ PYTHONDONTWRITEBYTECODE=1 <python_command> <plugin_dir>/scripts/validate_scan_co
    **경로 범위 스캔의 finding 범위(npm 0.13.0부터, 상류 `cda9b4a91d` #3560).** `--paths`로 등록한 스캔은 `complete-scan`이
    finding마다 location 하나 이상이 등록 경로 안에 있는지 본다. 봉인된 번들에 범위 밖 finding만 있는 항목이 있으면 "The sealed
    scan contains findings outside its requested scope"로 거부한다(0.12.x 이하는 deep 스캔에만 이 검사가 있었다. `repro-u7`
-   I17h·I17t 실측: 0.14.1은 범위 밖 finding을 거부하고 0.12.1은 종결한다). 그래서 하위 경로 스캔의 finding에는 스코프 안 location을 반드시 하나 넣는다. diff 스캔 규칙은
+   I17h·I17t 실측: 0.14.1은 범위 밖 finding을 거부하고 0.12.1은 종결한다). 그래서 하위 경로 스캔의 finding에는 스코프 안 location을 반드시 하나 넣는다.
+   봉인 뒤에 이 거부를 받으면 번들을 제자리에서 고칠 수 없다(`findings.json`을 고치면 봉인기·검증기가 "sealed artifact changed or is
+   missing"으로 exit 2). 스캔 행은 `running`으로 남으므로 `workbench_glue.py fail`로 끝내고 새 스캔으로 다시 한다(0.15.0 스모크 실측). diff 스캔 규칙은
    codex-security-diff-scan SKILL.md 2단계에 있다.
 3. `contract --scan-id <id>` — draft가 사전 일치시켜야 하는 좌표 필드를 얻는다(R3). complete-scan은
    봉인 매니페스트에 binding을 주입하지 않고 **검증만** 하므로, 아래 값을 canonical JSON에 반영하지

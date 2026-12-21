@@ -1,7 +1,7 @@
 ---
 title: "녹색 기준선은 스크립트가 도는 경로만 증명한다 — 상류 정합 때 글루→상류 호출 경로를 전부 실측하기"
 date: 2026-10-01
-last_updated: 2026-10-27
+last_updated: 2026-12-21
 category: workflow-issues
 module: codex-security-claude-skills
 problem_type: workflow_issue
@@ -18,6 +18,8 @@ applies_when:
   - "이미 있는 동작을 고정하는 특성화 단언을 새로 쓸 때"
   - "상류 diff를 읽고 스킬 문서에 상류 동작에 관한 새 문장(오류 문구, 한도, 어느 버전부터)을 쓸 때"
   - "상류가 한도나 검사를 지웠을 때"
+  - "상류가 런타임(Python → Node 등)을 바꿔 스킬·시험이 파일 존재로 경로를 고르게 될 때"
+  - "스킬이 상류 도움말·오류 문구로 기능 지원을 판단(프로브)하거나 실패를 분류할 때"
 symptoms:
   - "0.1.29·0.1.32 정합에서 수정 전 기준선이 모두 exit 0이라 '회귀 없음'으로 결론냈다"
   - "workbench_glue.py register --mode diff 가 글루를 처음 만든 때부터 항상 exit 1이었는데 어떤 스크립트도 잡지 못했다"
@@ -25,9 +27,12 @@ symptoms:
   - "새 특성화 단언이 지키려는 검사를 지워도 통과했다(다른 검사가 먼저 거부해서 대상 검사에 닿지 않음)"
   - "npm 0.4.0~0.7.0 정합 다섯 번 모두 자기채점은 녹색이었는데 종단간 스모크가 매번 결함을 찾았다"
   - "상류 diff를 읽고 이번 정합에서 새로 쓴 리페어 항목이 실측과 달랐다(0.5.1 receiptRefs)"
+  - "npm 0.15.0 정합에서 u4 Python 경로 함수가 자기 자신을 부르게 바뀌었는데 0.15.0 단독 실행은 녹색이었다(0.14.1 이하에서 세그폴트)"
+  - "v0.14.1 scan-match가 npm 0.14.0~0.14.1에서 related 쌍을 조용히 버렸는데 repro-u5는 714건 모두 통과했다"
+  - "Node 워크벤치의 인프라 장애(손상 DB)가 rc=1 한 줄이라 글루가 gate로 분류했다"
 root_cause: missing_workflow_step
 resolution_type: workflow_improvement
-tags: [codex-security, upstream-alignment, regression-test, coverage-gap, control-assertion, version-gate, diff-scan, deep-scan, smoke-test, mutation-check, doc-claim, execution-canary]
+tags: [codex-security, upstream-alignment, regression-test, coverage-gap, control-assertion, version-gate, diff-scan, deep-scan, smoke-test, mutation-check, doc-claim, execution-canary, runtime-swap, capability-probe, failure-classification]
 ---
 
 # 녹색 기준선은 스크립트가 도는 경로만 증명한다
@@ -125,6 +130,21 @@ tags: [codex-security, upstream-alignment, regression-test, coverage-gap, contro
 보고했다. 그 값은 `tail`의 종료코드였다. 기존 링크가 있으면 `--check`는 설치 단계의 "건너뜀"을 실패로 세어 exit 1이다.
 점검만 하려면 `--check-only`를 쓴다(이 세션의 2026-10-27 확인).
 
+### npm 0.15.0 정합 — 상류 런타임 교체 (2026-12-21)
+
+상류가 번들 플러그인에서 Python을 지웠다(#3713). 워크벤치는 상류 플러그인의 `scripts/workbench_db.mjs`, 봉인·검증은 런처 `--helper`가 됐다.
+스킬과 시험은 `workbench_db.py`·`finalize_scan_contract.py` 같은 파일의 존재로 경로를 골라 왔으므로, 파일이 사라지자 세 가지가 조용히 어긋났다.
+
+- **한 버전만 돌리면 다른 경로가 숨는다.** u4의 봉인 함수를 사본 종류로 고르게 바꾸면서 Python 쪽 본문이 `FIN() { FIN "$@"; }`가
+  됐다. 0.15.0은 Node 쪽만 타므로 녹색이었고, 0.14.1·0.13.0·0.10.1 매트릭스에서 세그폴트(exit 139)로 드러났다. 수정 전 u1 H14a-7은
+  부트스트랩과 시험이 같은 쪽으로 틀려서 통과했다.
+- **문구 프로브는 상류 문구가 바뀌면 조용히 "미지원"이 된다.** scan-match는 `save-scan-comparison --help`의 첫 문장으로 `related`
+  지원을 판단했다. 0.14.0(#3027)이 그 문장을 바꿨고, 스킬은 `related` 쌍을 빼고 저장했다. u5는 검증기만 보고 실제 도움말을
+  보지 않아 0.14.1 정합을 통과시켰다. 이제 u5 U0a가 실제 도움말에 세 문장 중 하나가 있는지 고정한다.
+- **형상 기반 실패 분류는 런타임이 바뀌면 틀린다.** 글루는 "rc=1 + stderr 한 줄 = 상류 거부(gate)"로 분류했다. Python
+  워크벤치에서는 맞았다. Node 워크벤치(`runWorkbenchCli`)는 모든 예외를 한 줄(개행은 `\u000a` 문자열)·rc=1로 쓰므로 손상 DB도 gate가
+  됐다. 자기채점과 스모크는 정상 경로만 돌아 녹색이었고, 독립 코드 리뷰가 손상 DB 대조 실험으로 찾았다. 지금은 u7 I12n-5·6이 고정한다.
+
 ## Guidance
 
 1. **녹색 기준선을 "회귀 없음"의 증거로 쓰지 않는다.** 녹색은 스크립트가 실제로 도는 경로만 증명한다. 결론 문장은 "스크립트가 도는 경로에서 회귀 없음"으로 쓴다.
@@ -152,6 +172,17 @@ tags: [codex-security, upstream-alignment, regression-test, coverage-gap, contro
 
 10. **"npm X부터"는 `git tag --contains <커밋>`으로 확인하고 쓴다.** 정합 구간(예: 0.2.0→0.4.0)에 중간 릴리즈가 있으면,
     변경이 처음 들어간 태그와 정합 대상 태그가 다를 수 있다. 버전 표기는 하위 호환 판정과 사용자 안내의 근거다.
+
+12. **시험이 버전·파일 존재로 경로를 고르면 정합마다 모든 지원 버전 매트릭스를 돌린다.** 새 버전만 녹색이면 옛 경로의
+    결함이 숨는다. 고른 경로마다 그 경로를 타는 버전이 매트릭스에 하나 이상 있어야 한다. 매트릭스가 도는 동안 시험 스크립트를
+    고치지 않는다(bash는 실행 중에 파일을 읽으므로 문법 오류로 끝난다).
+
+13. **상류 문구로 기능을 판단하는 프로브는 실제 상류 출력에 대고 시험한다.** 프로브 문장 목록을 상수로만 두면 상류가 문구를
+    바꿔도 시험은 통과한다. 지원하는 각 버전의 실제 `--help`·오류 출력에 프로브를 돌리는 단언을 두고, 정합 때 도움말 diff를 대조
+    목록에 넣는다.
+
+14. **실패 분류 규칙이 기대는 상류 출력 형상은 런타임이 바뀌면 다시 잰다.** 정상 거부뿐 아니라 손상 DB, 런타임 기능 부재
+    같은 인프라 장애를 일부러 만들어 분류 결과를 본다.
 
 11. **검증 명령의 종료코드는 파이프 앞에서 잰다.** `cmd | tail; echo $?`는 `tail`을 잰다. `cmd > log 2>&1; echo $?`처럼
     출력을 파일로 돌린 뒤 재거나 `PIPESTATUS`를 쓴다.

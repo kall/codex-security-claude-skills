@@ -66,6 +66,26 @@ PYTHON_BIN="${PYTHON:-$(command -v python3 || command -v python)}"
 : "${PYTHON_BIN:?Python 3.10+ 인터프리터를 찾지 못했습니다. PYTHON=<경로> 로 지정하세요.}"
 PY() { "$PYTHON_BIN" "$@"; }
 
+# npm 0.15.0(상류 #3713)은 플러그인 Python 스크립트를 지웠다. Node 런타임 사본이면 워크벤치는
+# `node scripts/workbench_db.mjs`, 봉인은 런처의 `--helper finalize-scan-contract`(인자 같음)다.
+if [ -n "$PLUGIN" ] && [ ! -f "$PLUGIN/scripts/workbench_db.py" ] && [ -f "$PLUGIN/scripts/workbench_db.mjs" ]; then
+  NODE_RUNTIME=yes
+else
+  NODE_RUNTIME=no
+fi
+HAS_WORKBENCH=no
+if [ -n "$PLUGIN" ] && { [ -f "$PLUGIN/scripts/workbench_db.py" ] || [ "$NODE_RUNTIME" = yes ]; }; then HAS_WORKBENCH=yes; fi
+WB() { # 상류 워크벤치 CLI 직접 호출
+  if [ "$NODE_RUNTIME" = yes ]; then node "$PLUGIN/scripts/workbench_db.mjs" "$@"; else PY -I -B "$PLUGIN/scripts/workbench_db.py" "$@"; fi
+}
+FIN() { # 상류 봉인기
+  if [ "$NODE_RUNTIME" = yes ]; then
+    CODEX_MCP_NODE_PATH="$(command -v node)" "$PLUGIN/scripts/launch_codex_security_mcp" --helper finalize-scan-contract "$@"
+  else
+    PY -I -B "$PLUGIN/scripts/finalize_scan_contract.py" "$@"
+  fi
+}
+
 FAILED=0
 SKIPPED=0
 step() { printf '\n=== %s ===\n' "$1"; }
@@ -542,7 +562,7 @@ fi
 #     둘 다 exit 0 + ok:false 다(비가역 작업이 아니므로 다른 선택지로 넘어간다).
 # ---------------------------------------------------------------------------
 step "I7. recover 게이트 거부 (상류가 거부)"
-if [ -z "$PLUGIN" ] || [ ! -f "$PLUGIN/scripts/workbench_db.py" ]; then
+if [ "$HAS_WORKBENCH" != yes ]; then
   skip "I7: 플러그인을 찾지 못해 recover 게이트 거부를 검증할 수 없습니다"
   skip "I8: 플러그인을 찾지 못해 recover 인프라 실패를 검증할 수 없습니다"
   skip "I9: 플러그인을 찾지 못해 상류 파손(infra) 분류를 검증할 수 없습니다"
@@ -571,6 +591,11 @@ pathlib.Path(out).write_text(json.dumps({
     "stateDir": state,
     "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   # UUID 형태여야 한다. UUID 가 아니면 상류가 스캔 조회 **전** 입력검증에서
@@ -603,17 +628,22 @@ EOF
 
   step "I8. recover 인프라 실패 (상류를 실행조차 못함)"
   # python 경로를 존재하지 않는 값으로 두면 프로세스 기동 자체가 실패한다.
-  PY - "$RUN/boot-broken.json" "$PLUGIN" "$GLUE_STATE" "$SRC" <<'EOF'
+  # Node 런타임 사본(npm 0.15.0)이면 같은 일을 Node 경로로 만든다.
+  PY - "$RUN/boot-broken.json" "$PLUGIN" "$GLUE_STATE" "$SRC" "$NODE_RUNTIME" <<'EOF'
 import json, pathlib, sys
-out, plugin, state, repo = sys.argv[1:5]
-pathlib.Path(out).write_text(json.dumps({
+out, plugin, state, repo, node_runtime = sys.argv[1:6]
+boot = {
     "ok": True,
     "pluginRoot": plugin,
     "pluginVersion": "probe",
     "stateDir": state,
     "repoRoot": repo,
     "python": {"path": "/nonexistent/python-does-not-exist", "version": "probe"},
-}, indent=2))
+}
+if node_runtime == "yes":
+    boot["workbenchCli"] = {"available": True, "kind": "node", "reason": None}
+    boot["node"] = {"path": "/nonexistent/node-does-not-exist"}
+pathlib.Path(out).write_text(json.dumps(boot, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-broken.json" recover --scan-id "scan_whatever_0001" \
     >"$RUN/i8.json" 2>"$RUN/i8.err"
@@ -660,6 +690,11 @@ pathlib.Path(out).write_text(json.dumps({
     "stateDir": state,
     "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-noscript.json" recover --scan-id "scan_whatever_0002" \
@@ -718,6 +753,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "0.0.0-nosub",
     "stateDir": state, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-nosub.json" recover \
@@ -754,6 +794,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "broken",
     "stateDir": state, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
     PY "$GLUE" --bootstrap "$RUN/boot-$name.json" recover \
@@ -1100,6 +1145,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "0.0.0-i15b",
     "stateDir": state, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-i15b.json" complete \
@@ -1150,6 +1200,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "probe",
     "stateDir": state, "repoRoot": repo + "/nl\ndir",
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-newline.json" recover \
@@ -1177,6 +1232,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "probe",
     "stateDir": state, "repoRoot": repo + "/nldir",
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-clean.json" recover \
@@ -1218,6 +1278,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "0.0.0-splitchar",
     "stateDir": state, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
     PY "$GLUE" --bootstrap "$RUN/boot-splitchar.json" recover \
@@ -1268,6 +1333,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "0.0.0-realnl",
     "stateDir": state, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-realnl.json" recover \
@@ -1280,6 +1350,60 @@ except Exception: print("<파싱실패>")' "$RUN/i14d.json")"
     ok "I14d 대조군: 실제 개행 다중행은 여전히 infra"
   else
     bad "I14d 대조군: 다중행 stderr 가 $I14D_KIND — 다줄 인프라 형상을 놓칩니다"
+  fi
+
+  # -------------------------------------------------------------------------
+  # I12n. Node 워크벤치 분기(npm 0.15.0) — 글루가 kind=node 일 때도 같은 형상 규칙으로 분류하고,
+  #       호출 환경의 NODE_OPTIONS 를 넘기지 않는가. 가짜 workbench_db.mjs 로 사본과 무관하게 검사한다.
+  # -------------------------------------------------------------------------
+  step "I12n. Node 워크벤치 분기 분류와 NODE_OPTIONS 차단"
+  I12N_NODE="$(command -v node || true)"
+  if [ -z "$I12N_NODE" ]; then
+    skip "I12n: node 가 없어 Node 분기를 검증할 수 없습니다"
+  else
+    node_case() { # node_case <이름> <workbench_db.mjs 본문 또는 __MISSING__>
+      local name="$1" body="$2" root="$RUN/np-$1"
+      mkdir -p "$root/scripts" "$root/.codex-plugin"
+      printf '{"version":"0.0.0-%s"}\n' "$name" >"$root/.codex-plugin/plugin.json"
+      [ "$body" = __MISSING__ ] || printf '%s' "$body" >"$root/scripts/workbench_db.mjs"
+      PY - "$RUN/boot-n-$name.json" "$root" "$GLUE_STATE" "$SRC" "$I12N_NODE" <<'EOF'
+import json, pathlib, sys
+out, plugin, state, repo, node = sys.argv[1:6]
+pathlib.Path(out).write_text(json.dumps({
+    "ok": True, "pluginRoot": plugin, "pluginVersion": "node-fake",
+    "stateDir": state, "repoRoot": repo,
+    "workbenchCli": {"available": True, "kind": "node", "reason": None},
+    "node": {"path": node},
+}, indent=2))
+EOF
+      PY "$GLUE" --bootstrap "$RUN/boot-n-$name.json" recover \
+        --scan-id "00000000-0000-4000-8000-000000000000" >"$RUN/in-$name.json" 2>"$RUN/in-$name.err"
+      PY -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("failureKind"), (d.get("detail") or "").replace("\n"," ")[:160])' "$RUN/in-$name.json"
+    }
+    out="$(node_case missing __MISSING__)"
+    case "$out" in infra*"workbench_db.mjs 가 없습니다"*) ok "I12n-1: workbench_db.mjs 부재 → infra(사전 가드)" ;; *) bad "I12n-1: 기대 infra+사전 가드, 실제: $out" ;; esac
+    out="$(node_case crash 'throw new TypeError("boom");')"
+    case "$out" in infra*) ok "I12n-2: 잡히지 않은 예외(스택 여러 줄) → infra" ;; *) bad "I12n-2: 기대 infra, 실제: $out" ;; esac
+    out="$(node_case gate 'console.error("Only failed scans can be recovered."); process.exitCode = 1;')"
+    case "$out" in gate*) ok "I12n-3: rc=1·stderr 1줄 거부 → gate(대조군)" ;; *) bad "I12n-3: 기대 gate, 실제: $out" ;; esac
+    printf 'require("fs").writeFileSync(process.env.I12N_MARK, "injected");\n' >"$RUN/i12n-evil.cjs"
+    rm -f "$RUN/i12n-mark"
+    rm -f "$RUN/i12n-ran"
+    I12N_MARK="$RUN/i12n-mark" NODE_OPTIONS="--require $RUN/i12n-evil.cjs" node_case inject \
+      "import { writeFileSync } from \"node:fs\"; writeFileSync(\"$RUN/i12n-ran\", \"1\"); console.log(\"{}\");" >/dev/null
+    if [ ! -e "$RUN/i12n-ran" ]; then
+      bad "I12n-4: 가짜 Node 워크벤치가 실행되지 않음(차단 검사 무효)"
+    elif [ ! -e "$RUN/i12n-mark" ]; then
+      ok "I12n-4: 호출 환경의 NODE_OPTIONS 가 Node 워크벤치에 넘어가지 않음(워크벤치는 실행됨)"
+    else
+      bad "I12n-4: NODE_OPTIONS --require 가 Node 워크벤치에서 실행됨"
+    fi
+    # 상류 0.15.0 runWorkbenchCli 는 모든 예외를 한 줄(개행은 \u000a 문자열)·rc=1 로 쓴다. 형상이 거부와 같으므로
+    # glue 가 SQLite·Node 런타임 문구로 infra 를 가른다(손상 DB, node:sqlite 없는 Node — 리뷰 실측 문구).
+    out="$(node_case corruptdb 'console.error("file is not a database\\u000aWorkbench database: /x/workbench.sqlite3"); process.exitCode = 1;')"
+    case "$out" in infra*) ok "I12n-5: 손상 DB 한 줄 오류 → infra" ;; *) bad "I12n-5: 기대 infra, 실제: $out" ;; esac
+    out="$(node_case nosqlite 'console.error("node:sqlite.DatabaseSync is unavailable."); process.exitCode = 1;')"
+    case "$out" in infra*) ok "I12n-6: node:sqlite 없음 한 줄 오류 → infra" ;; *) bad "I12n-6: 기대 infra, 실제: $out" ;; esac
   fi
 
   step "I13. errno 문구를 담은 정상 거부는 gate"
@@ -1298,6 +1422,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": "0.0.0-errno",
     "stateDir": state, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   PY "$GLUE" --bootstrap "$RUN/boot-errno.json" recover \
@@ -1344,7 +1473,7 @@ fi
 # npm 0.1.32(상류 8c78e655)부터 워크벤치가 커밋 diff digest 를 종결 시점에 직접 계산한다.
 # ---------------------------------------------------------------------------
 step "I17. diff 스캔 등록·종결 (refs·working_tree)"
-if [ -z "$PLUGIN" ] || [ ! -f "$PLUGIN/scripts/workbench_db.py" ]; then
+if [ "$HAS_WORKBENCH" != yes ]; then
   skip "I17: 플러그인을 찾지 못해 diff 스캔 등록·종결을 검증할 수 없습니다"
 elif ! command -v git >/dev/null 2>&1; then
   skip "I17: git 을 쓸 수 없어 diff 스캔 등록·종결을 검증할 수 없습니다"
@@ -1434,6 +1563,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": manifest["version"],
     "stateDir": state, "scanDir": scan_dir, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
     PY "$GLUE" --bootstrap "$dir/boot.json" register "$@" >"$dir/register.json" 2>"$dir/register.err" || return 1
@@ -1445,7 +1579,7 @@ EOF
       *) PY "$RUN/diff_draft.py" "$scan_dir" "$dir/contract.json" || return 1 ;;
     esac
     if [ "$seal" = seal ]; then
-      PY -I -B "$PLUGIN/scripts/finalize_scan_contract.py" --scan-dir "$scan_dir" --source-root "$DREPO" \
+      FIN --scan-dir "$scan_dir" --source-root "$DREPO" \
         >"$dir/finalize.out" 2>"$dir/finalize.err" || return 1
     fi
     PY "$GLUE" --bootstrap "$dir/boot.json" complete --scan-id "$sid" >"$dir/complete.json" 2>"$dir/complete.err" || return 1
@@ -1495,7 +1629,7 @@ EOF
   # I17s. finding 범위 검사(npm 0.13.0, 상류 cda9b4a91d #3560). complete-scan 은 등록 때 고정한 diff 인벤토리로
   #       finding 범위를 본다. 봉인된 번들에 변경 파일을 가리키지 않는 finding 이 있으면 종결을 거부한다.
   #       0.12.x 이하는 diff 스캔에 이 검사가 없다. 픽스처: base..HEAD 에서 b.py 만 바뀌었고 a.py 는 그대로다.
-  if grep -q '"diffPaths"' "$PLUGIN/scripts/workbench_source_scopes.py" 2>/dev/null; then I17S_SCOPED=true; else I17S_SCOPED=false; fi
+  if grep -q '"diffPaths"' "$PLUGIN/scripts/workbench_source_scopes.py" 2>/dev/null || [ "$NODE_RUNTIME" = yes ]; then I17S_SCOPED=true; else I17S_SCOPED=false; fi
   if U7_PLUGIN="$PLUGIN" U7_FINDING_PATH=b.py diff_case i17-scope-in seal --mode diff --diff-target refs --base "$DBASE" \
     && grep -q '"ok": true' "$RUN/i17-scope-in/complete.json"; then
     ok "I17s: 변경 파일(b.py) location 이 있는 finding 은 종결 성공"
@@ -1529,7 +1663,7 @@ EOF
 
   # 상류 식 대조: snapshotDigest 를 뺀 미봉인 초안을 넘기면 워크벤치가 종결 시점에 값을 채운다
   # (npm 0.1.32부터). 그 값이 glue 가 계산한 값과 같아야 한다. 그 전 사본은 채우지 않으므로 대상이 아니다.
-  if grep -q "def committed_diff_snapshot_digest" "$PLUGIN/scripts/workbench_target.py" 2>/dev/null; then
+  if grep -q "def committed_diff_snapshot_digest" "$PLUGIN/scripts/workbench_target.py" 2>/dev/null || [ "$NODE_RUNTIME" = yes ]; then
     if diff_case i17-parity unsealed-omit --mode diff --diff-target refs --base "$DBASE"; then
       check_case i17-parity range formula
       expect_exit 0 "$?" "I17c 상류가 채운 커밋 diff digest == glue 계산값"
@@ -1547,7 +1681,7 @@ EOF
   mkdir -p "$I17E_DIR"
   chmod 700 "$I17E_DIR"
   PY -c 'import json,sys; print(json.dumps({"repository": sys.argv[1], "mode": "diff", "config": {}, "target": {"kind": "repository", "paths": []}}))' "$DREPO" >"$RUN/i17e.recipe"
-  CODEX_SECURITY_STATE_DIR="$RUN/i17-refs/state" PY -I -B "$PLUGIN/scripts/workbench_db.py" register-cli-scan \
+  CODEX_SECURITY_STATE_DIR="$RUN/i17-refs/state" WB register-cli-scan \
     --scan-dir "$I17E_DIR" --repository "$DREPO" --recipe-json "$(cat "$RUN/i17e.recipe")" \
     >"$RUN/i17e.out" 2>&1
   I17E_CODE=$?
@@ -1592,6 +1726,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": manifest["version"],
     "stateDir": state, "scanDir": scan_dir, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   i17g_running() { PY "$GLUE" --bootstrap "$I17G/boot.json" check-running 2>/dev/null | PY -c 'import json,sys; print(json.load(sys.stdin).get("count"))'; }
@@ -1626,6 +1765,11 @@ pathlib.Path(out).write_text(json.dumps({
     "ok": True, "pluginRoot": plugin, "pluginVersion": manifest["version"],
     "stateDir": state, "scanDir": scan_dir, "repoRoot": repo,
     "python": {"path": python, "version": "probe"},
+    # npm 0.15.0(상류 #3713): Python 워크벤치가 없고 workbench_db.mjs 만 있으면 글루가 Node 로 돌린다.
+    **({"workbenchCli": {"available": True, "kind": "node", "reason": None},
+        "node": {"path": __import__("shutil").which("node")}}
+       if not (pathlib.Path(plugin) / "scripts" / "workbench_db.py").is_file()
+       and (pathlib.Path(plugin) / "scripts" / "workbench_db.mjs").is_file() else {}),
 }, indent=2))
 EOF
   # bind-repo-scopes 실행 경로: Python 하위 명령이 있으면 그것, 없으면 Node 헬퍼(npm 0.4.0).
@@ -1686,7 +1830,7 @@ EOF
     # npm 0.8.0 헬퍼는 --coverage 를 받지 않는다(상류 621bad47e #1762, 같은 커밋이
     # scripts/review_state.py 를 더함). 그때 스킬은 같은 배열을 coverage.json 에 직접 쓴다
     # (부트스트랩 bindRepoScopes.coverageArg=false 분기, 스캔 스킬 6단계 1번).
-    if [ -f "$PLUGIN/scripts/review_state.py" ]; then
+    if [ -f "$PLUGIN/scripts/review_state.py" ] || [ "$NODE_RUNTIME" = yes ]; then
       i17h_bind --scopes-file "$I17H/scopes.json" --manifest "$I17H/scan/scan-manifest.json" \
         >"$I17H/bind.out" 2>"$I17H/bind.err" || return 1
       PY - "$I17H/scan/coverage.json" "$I17H/scopes.json" <<'EOF' || return 1
@@ -1701,7 +1845,7 @@ EOF
       i17h_bind --scopes-file "$I17H/scopes.json" --manifest "$I17H/scan/scan-manifest.json" \
         --coverage "$I17H/scan/coverage.json" >"$I17H/bind.out" 2>"$I17H/bind.err" || return 1
     fi
-    PY -I -B "$PLUGIN/scripts/finalize_scan_contract.py" --scan-dir "$I17H/scan" --source-root "$DREPO" \
+    FIN --scan-dir "$I17H/scan" --source-root "$DREPO" \
       >"$I17H/finalize.out" 2>"$I17H/finalize.err" || return 1
     PY "$GLUE" --bootstrap "$I17H/boot.json" complete --scan-id "$sid" \
       >"$I17H/complete.json" 2>"$I17H/complete.err" || return 1

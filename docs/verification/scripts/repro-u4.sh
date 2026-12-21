@@ -41,6 +41,21 @@ PYTHON_BIN="${PYTHON:-$(command -v python3 || command -v python)}"
 : "${PYTHON_BIN:?Python 3.10+ 인터프리터를 찾지 못했습니다. PYTHON=<경로> 로 지정하세요.}"
 PY() { "$PYTHON_BIN" "$@"; }
 
+# 봉인기·검증기. npm 0.15.0(상류 #3713)은 Python 스크립트를 지우고 런처의
+# `--helper finalize-scan-contract|validate-scan-contract`(인자 같음)로 옮겼다. 스킬의
+# bootstrap scanFinalizer·contractValidator 와 같은 기준(파일 존재)으로 고른다.
+CONTRACT_NODE="${CONTRACT_NODE:-$(command -v node || true)}"
+# Node 런타임 사본(npm 0.15.0+): Python 워크벤치가 없고 workbench_db.mjs 가 있다. 예전 게이트가
+# 읽던 .py 파일(workbench_target.py·review_state.py)이 없으므로 이 값으로 "그 이후 사본"을 판정한다.
+if [ ! -f "$PLUGIN/scripts/workbench_db.py" ] && [ -f "$PLUGIN/scripts/workbench_db.mjs" ]; then NODE_RUNTIME=yes; else NODE_RUNTIME=no; fi
+if [ -f "$FINALIZE" ]; then
+  FIN() { PY "$FINALIZE" "$@"; }
+  VAL() { PY "$VALIDATE" "$@"; }
+else
+  FIN() { CODEX_MCP_NODE_PATH="$CONTRACT_NODE" "$PLUGIN/scripts/launch_codex_security_mcp" --helper finalize-scan-contract "$@"; }
+  VAL() { CODEX_MCP_NODE_PATH="$CONTRACT_NODE" "$PLUGIN/scripts/launch_codex_security_mcp" --helper validate-scan-contract "$@"; }
+fi
+
 FAILED=0
 SKIPPED=0
 step() { printf '\n=== %s ===\n' "$1"; }
@@ -60,6 +75,27 @@ expect_exit() { # expect_exit <expected> <actual> <label>
 
 rm -rf "$RUN"
 mkdir -p "$SRC/src"
+# npm 0.15.0 Node 봉인기는 스캔 디렉터리 상위가 그룹 쓰기 가능(sticky 없음)이면 거부한다. mkdir 은 umask 를 따른다.
+chmod 700 "$RUN"
+# 검사는 `/`까지 모든 상위 디렉터리를 본다. RUN 위에 그런 디렉터리가 있으면 봉인이 전부 환경 탓으로 실패하므로
+# 먼저 알리고 끝낸다(TMPDIR 을 모든 상위가 그룹·기타 쓰기 불가인 곳으로 두거나 sticky bit 를 둔다).
+if [ "$NODE_RUNTIME" = yes ]; then
+  U4_BAD_PARENT="$(PY - "$RUN" <<'EOF'
+import os, stat, sys
+p = os.path.dirname(os.path.realpath(sys.argv[1]))
+while True:
+    m = os.stat(p).st_mode
+    if m & (stat.S_IWGRP | stat.S_IWOTH) and not m & stat.S_ISVTX:
+        print(p); break
+    if p == "/": break
+    p = os.path.dirname(p)
+EOF
+)"
+  if [ -n "$U4_BAD_PARENT" ]; then
+    printf 'FAIL 환경: %s 가 sticky bit 없이 그룹·기타 쓰기 가능합니다. npm 0.15.0 봉인기가 거부하므로 TMPDIR 을 바꿔 다시 실행하세요.\n' "$U4_BAD_PARENT"
+    exit 2
+  fi
+fi
 
 # 합성 소스 루트: findings.locations 가 가리키는 실존 파일 1개.
 cat >"$SRC/src/extract.py" <<'EOF'
@@ -79,12 +115,12 @@ mkdir -p "$SCAN"
 cp "$FIXTURES"/scan-manifest.json "$FIXTURES"/findings.json "$FIXTURES"/coverage.json "$SCAN/"
 
 echo "\$ CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z python3 finalize_scan_contract.py --scan-dir $SCAN --source-root $SRC"
-CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" --scan-dir "$SCAN" --source-root "$SRC"
+CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN --scan-dir "$SCAN" --source-root "$SRC"
 expect_exit 0 "$?" "A finalize"
 
 step "A. validate_scan_contract.py"
 echo "\$ python3 validate_scan_contract.py --scan-dir $SCAN"
-PY "$VALIDATE" --scan-dir "$SCAN"
+VAL --scan-dir "$SCAN"
 expect_exit 0 "$?" "A validate"
 
 step "A. 생성 산출물"
@@ -128,7 +164,7 @@ data["findings"][0]["ruleId"] = "Path-Traversal.ArchiveExtraction"
 open(sys.argv[2], "w").write(json.dumps(data, indent=2) + "\n")
 EOF
 echo "\$ python3 finalize_scan_contract.py --scan-dir $SCAN --source-root $SRC   # stderr:"
-CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" --scan-dir "$SCAN" --source-root "$SRC"
+CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN --scan-dir "$SCAN" --source-root "$SRC"
 expect_exit 2 "$?" "B finalize (실패 기대)"
 
 # ---------------------------------------------------------------------------
@@ -145,7 +181,7 @@ data["includePaths"] = ["lib/"]
 open(sys.argv[2], "w").write(json.dumps(data, indent=2) + "\n")
 EOF
 echo "\$ python3 finalize_scan_contract.py --scan-dir $SCAN --source-root $SRC   # stderr:"
-CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" --scan-dir "$SCAN" --source-root "$SRC"
+CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN --scan-dir "$SCAN" --source-root "$SRC"
 expect_exit 2 "$?" "C finalize (실패 기대)"
 
 # ---------------------------------------------------------------------------
@@ -165,9 +201,9 @@ open(sys.argv[2], "w").write(json.dumps(data, indent=2) + "\n")
 EOF
 echo "존재 확인: $SRC/src/this/file/does/not/exist.py -> $([ -e "$SRC/src/this/file/does/not/exist.py" ] && echo EXISTS || echo MISSING)"
 echo "\$ python3 finalize_scan_contract.py --scan-dir $SCAN --source-root $SRC"
-CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" --scan-dir "$SCAN" --source-root "$SRC"
+CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN --scan-dir "$SCAN" --source-root "$SRC"
 expect_exit 0 "$?" "D finalize (없는 경로도 통과)"
-PY "$VALIDATE" --scan-dir "$SCAN" >/dev/null
+VAL --scan-dir "$SCAN" >/dev/null
 expect_exit 0 "$?" "D validate (없는 경로도 통과)"
 PY - "$SCAN" <<'EOF'
 import json, sys, pathlib
@@ -185,7 +221,7 @@ SCAN="$RUN/scan-e"
 mkdir -p "$SCAN"
 cp "$FIXTURES"/scan-manifest.json "$FIXTURES"/findings.json "$FIXTURES"/coverage.json "$SCAN/"
 echo "\$ python3 finalize_scan_contract.py --scan-dir $SCAN --source-root $SRC   # env 없음, stderr:"
-env -u CODEX_SECURITY_STARTED_AT "$PYTHON_BIN" "$FINALIZE" --scan-dir "$SCAN" --source-root "$SRC"
+(unset CODEX_SECURITY_STARTED_AT; FIN --scan-dir "$SCAN" --source-root "$SRC")
 expect_exit 2 "$?" "E finalize (실패 기대)"
 
 # ---------------------------------------------------------------------------
@@ -204,7 +240,7 @@ expect_exit 2 "$?" "E finalize (실패 기대)"
 #   deferred 0건 + needs_follow_up surface -> invocations 없음(SARIF 만으로는 불완전을 모름)
 #
 # 어느 형상인지는 버전 문자열이 아니라 플러그인 스키마로 고른다(매니페스트 버전은
-# npm 0.1.26~0.14.1 이 모두 0.1.95 다). 스킬 bootstrap 의 coverageCompleteness 와 같은 축이다.
+# npm 0.1.26~0.15.0 이 모두 0.1.95 다). 스킬 bootstrap 의 coverageCompleteness 와 같은 축이다.
 # ---------------------------------------------------------------------------
 step "F. SARIF 성공 판정 형상 (완전 / deferred 있음 / deferred 없는 불완전)"
 COVERAGE_COMPLETENESS="$(PY -c 'import json,sys
@@ -247,7 +283,7 @@ if back.get("completeness", "-") != sys.argv[2] or back["deferred"] != json.load
     raise SystemExit(1)
 EOF
   expect_exit 0 "$?" "F/$label 픽스처 변형 적용"
-  CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" \
+  CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN \
     --scan-dir "$scan" --source-root "$SRC" >"$RUN/f-$label.out" 2>&1
   local rc=$?
   expect_exit 0 "$rc" "F/$label finalize"
@@ -623,7 +659,7 @@ if back["scan"].get("artifacts") != [] or "sealedAt" in back["scan"]:
     raise SystemExit(1)
 EOF
 expect_exit 0 "$?" "H2 픽스처 변형 적용"
-CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" --scan-dir "$SCAN" --source-root "$SRC" \
+CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN --scan-dir "$SCAN" --source-root "$SRC" \
   > "$RUN/scan-h.out" 2>&1
 h_rc=$?
 expect_exit 0 "$h_rc" "H2 finalize (unsealed scan.artifacts: [] 봉인 성공 기대)"
@@ -796,7 +832,7 @@ EOF
   printf 'notes\n' > "$DREPO/notes.txt"
   dgit add -A >/dev/null && dgit commit -qm exts2 >/dev/null
   DHEAD3="$(dgit rev-parse HEAD)"
-  if grep -q "def committed_diff_snapshot_digest" "$PLUGIN/scripts/workbench_target.py" 2>/dev/null; then
+  if grep -q "def committed_diff_snapshot_digest" "$PLUGIN/scripts/workbench_target.py" 2>/dev/null || [ "$NODE_RUNTIME" = yes ]; then
     if [ "$TEXT_EXT_FILTER" = "yes" ]; then
       printf '%s\n' src/d.m src/e.sol src/f.svelte | LC_ALL=C sort > "$RUN/diff3.expected"
       I10_DESC="diff 인벤토리에 .m·.sol·.svelte 가 들어가고 .txt 는 빠짐"
@@ -1008,7 +1044,7 @@ else:
     data["scan"].pop("threatModel", None)
 open(path, "w").write(json.dumps(data, indent=2) + "\n")
 EOF
-  CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" --scan-dir "$dir" --source-root "$SRC" \
+  CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN --scan-dir "$dir" --source-root "$SRC" \
     >"$dir.out" 2>"$dir.err"
 }
 
@@ -1032,7 +1068,7 @@ if [ "$MD_SUPPORTED" = "yes" ]; then
   else
     bad "K2 threatmodel.md 가 없거나 content 가 없습니다"
   fi
-  PY "$FINALIZE" --scan-dir "$RUN/scan-k-markdown" --export-artifact threat-model \
+  FIN --scan-dir "$RUN/scan-k-markdown" --export-artifact threat-model \
     --export-output "$RUN/k2-export.md" >/dev/null 2>"$RUN/k2-export.err"
   expect_exit 0 "$?" "K2 --export-artifact threat-model"
   if grep -qF "Body line." "$RUN/k2-export.md" 2>/dev/null && grep -qF "Model origin: generated" "$RUN/k2-export.md"; then
@@ -1056,7 +1092,7 @@ tm_scan legacy ''
 k3_rc=$?
 expect_exit 0 "$k3_rc" "K3 threatModel 없는 draft 봉인"
 if [ "$MD_SUPPORTED" = "yes" ]; then
-  PY "$FINALIZE" --scan-dir "$RUN/scan-k-legacy" --export-artifact threat-model \
+  FIN --scan-dir "$RUN/scan-k-legacy" --export-artifact threat-model \
     --export-output "$RUN/k3-export.md" >/dev/null 2>"$RUN/k3-export.err"
   k3e_rc=$?
   if [ "$k3e_rc" != "0" ] && grep -q "No saved threat model" "$RUN/k3-export.err" && [ ! -e "$RUN/scan-k-legacy/threatmodel.md" ]; then
@@ -1165,7 +1201,7 @@ else
   # coverageArg: npm 0.8.0 헬퍼는 --coverage 를 받지 않고 매니페스트만 바꾼다(상류 621bad47e
   # #1762). 같은 커밋이 scripts/review_state.py 를 더했으므로 기대값을 그 파일로 정한다.
   BIND_COV="$(PY -c 'import json,sys; print((json.load(open(sys.argv[1])).get("bindRepoScopes") or {}).get("coverageArg"))' "$RUN/boot.json")"
-  if [ "$WANT_KIND" = node-helper ] && [ -f "$PLUGIN/scripts/review_state.py" ]; then
+  if [ "$WANT_KIND" = node-helper ] && { [ -f "$PLUGIN/scripts/review_state.py" ] || [ "$NODE_RUNTIME" = yes ]; }; then
     WANT_COV=False
   else
     WANT_COV=True
@@ -1258,12 +1294,16 @@ doc = json.loads(path.read_text())
 doc["findings"][0]["root_cause"] = {"summary": "legacy alias"}
 path.write_text(json.dumps(doc, indent=2))
 EOF
-  CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z PY "$FINALIZE" \
+  CODEX_SECURITY_STARTED_AT=2026-07-30T09:00:00Z FIN \
     --scan-dir "$SCAN_L3" --source-root "$SRC" >"$RUN/l3.out" 2>&1
   l3_rc=$?
   expect_exit 2 "$l3_rc" "L3 구 별칭 root_cause 가 든 finding 봉인 (거부 기대)"
+  # npm 0.15.0 Node 봉인기는 zod 이슈 배열(JSON, 개행은 \u000a)을 싣는다: "path": [0, "root_cause"], "expected": "never".
   if grep -q "Scan result contains invalid findings; repair the finding records before completion. findings.findings\[0\].root_cause: unexpected schema property" "$RUN/l3.out"; then
     ok "L3 오류 문구가 스킬 리페어 루프의 인용과 같음"
+  elif [ "$NODE_RUNTIME" = yes ] && grep -q 'Scan result contains invalid findings; repair the finding records before completion. \[' "$RUN/l3.out" \
+    && grep -q '"root_cause"' "$RUN/l3.out" && grep -q '"expected": "never"' "$RUN/l3.out"; then
+    ok "L3 오류 문구가 스킬 리페어 루프의 인용과 같음(0.15.0 zod 이슈 형태)"
   else
     bad "L3 오류 문구가 다릅니다: $(tail -1 "$RUN/l3.out")"
   fi

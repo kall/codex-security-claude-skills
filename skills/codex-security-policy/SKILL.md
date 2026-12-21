@@ -12,7 +12,7 @@ description: >-
 
 npm CLI의 `codex-security policy`는 OpenAI 모델을 세 번 호출해 SECURITY.md 초안을 만든다.
 구독 사용자는 이 명령을 쓸 수 없다. 이 스킬은 모델 호출 세 번을 **읽기 전용 격리 서브에이전트**로
-바꾸고, 나머지 호스트 동작은 상류 코드로 재현한다. 기준 실측 버전은 **npm 0.14.1(매니페스트 0.1.95)**다.
+바꾸고, 나머지 호스트 동작은 상류 코드로 재현한다. 기준 실측 버전은 **npm 0.15.0(매니페스트 0.1.95)**다.
 
 - **초안만 만든다(P6-KTD9).** CLI `policy`와 같다. 상류 plugin `define-security-policy/SKILL.md`
   4절(npm 0.6.0 이하 "Preview, Approve, and Verify", 0.7.0부터 "Apply and Verify" — 저장소 편집)은 CLI에
@@ -31,7 +31,7 @@ npm CLI의 `codex-security policy`는 OpenAI 모델을 세 번 호출해 SECURIT
   `resolveSecurityPolicyGuidance`·`requireUnchangedSecurityPolicy`·`parseSecurityPolicyStageResult`·
   `securityPolicyStageOutputSchema`·`securityPolicyDiff`·`formatSecurityPolicyText`, `runtime.js`의
   `preparePersistentOutputRoot`·`prepareOutputDir`·`requireOutputOutsideRepositories`·
-  `requirePrivatePolicyOutputDirectory`·`resolvePluginPython`·`pythonUtf8Environment`, `targets.js`의 `repositoryRevision`. 계획(U7)은 digest를
+  `requirePrivatePolicyOutputDirectory`·`resolvePluginPython`·`pythonUtf8Environment`(npm 0.14.1 이하 투영에만. 0.15.0 `runtime.js`에는 `pythonUtf8Environment`가 없다), `artifact-export.js`의 `writeThreatModel`(npm 0.15.0 투영), `targets.js`의 `repositoryRevision`. 계획(U7)은 digest를
   스크립트가 직접 계산하도록 적었지만, 0.1.29 dist가 이 함수들을 export하므로(phase0-results.md 0.1.29
   부록 4번) 상류 호출로 바꿨다. 재구현하면 링크·Git 메타데이터·숫자 표기 규칙이 조용히 어긋난다.
   상류 소스 체크아웃에는 `dist/`가 없으므로 이 스킬을 쓸 수 없다.
@@ -118,7 +118,7 @@ Git worktree 루트**로 명시한다.
 | 조건 | 사용자 안내(한국어) |
 | --- | --- |
 | `ok: false` | `stage`·`error`를 그대로 전한다 |
-| `securityMdHelper.available: false` | `securityMdHelper.reason`을 전한다. "헬퍼 파일 없음"이면 상류 소스 체크아웃이다 — `npm install -g @openai/codex-security`(npm 0.1.27 이상, 권장 0.14.1) 설치본을 쓰라고 안내 |
+| `securityMdHelper.available: false` | `securityMdHelper.reason`을 전한다. "헬퍼 파일 없음"이면 상류 소스 체크아웃이다 — `npm install -g @openai/codex-security`(npm 0.1.27 이상, 권장 0.15.0) 설치본을 쓰라고 안내 |
 | `sdk.dist: null` | `sdk.reason`을 전한다. 상류 함수가 든 `dist/`가 없다 — 위와 같은 설치 안내 |
 | `node: null` | "신뢰할 수 있는 Node 없음"과 `securityMdHelper.reason` |
 
@@ -150,7 +150,7 @@ env -i <trusted_child_env> <node> <policy_script> <하위 명령> …
 - 출력은 JSON 1개다(`prompt`만 원문 텍스트). exit 0 = 성공, 2 = 거부·실패(`error`와 상류 원문
   `upstreamError`가 실림), 1 = 사용법 오류.
 
-**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 0.1.95, npm 0.14.1 — 다르면 "플러그인 버전이
+**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 0.1.95, npm 0.15.0 — 다르면 "플러그인 버전이
 기준과 다름 — 상류 계약이 바뀌었을 수 있음" 경고), 대상 저장소, 컴포넌트, 그리고 **"이 스킬은
 저장소 파일을 바꾸지 않는다"**를 알린다.
 
@@ -238,7 +238,9 @@ env -i <trusted_child_env> <node> <policy_script> prepare --sdk-dist <sdk_dist> 
    threat_model 단계는 문서를 직접 쓰지 않는다(상류 0.2.0 이후와 같다). 먼저 `policy-draft.json`에
    `status`(`threat_model_ready`, blocked면 `blocked`)와 `threatModel`(`format: "markdown"`, `content`,
    `scope`, `origin: "generated"`)을 쓰고, 플러그인 finalizer(`finalize_scan_contract.py
-   --write-threat-model`)로 `threatmodel.md`를 투영한다. `--python`은 이 투영에 쓴다. 투영이 실패하면
+   --write-threat-model`)로 `threatmodel.md`를 투영한다. `--python`은 이 투영에 쓴다. npm 0.15.0은 Python finalizer를
+   지웠으므로 상류 `security-policy.js`와 같이 `artifact-export.js`의 `writeThreatModel`로 투영하고 `--python`은 보지 않는다.
+   그때 실패 경고는 상류 헬퍼 문구(`Automatic threat model save failed: …`)다. 투영이 실패하면
    `path: null`과 `threatModelWarning`이 실린다. 정본은 매니페스트에 남으므로 경고로만 전하고 계속한다.
 
    | `status` | 의미와 조치 |

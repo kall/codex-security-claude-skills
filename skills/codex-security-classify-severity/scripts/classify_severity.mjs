@@ -1,7 +1,7 @@
 // classify_severity.mjs — codex-security-classify-severity 스킬의 결정론 부분.
 // 서브에이전트 판정(finding × 리뷰 횟수만큼)과 사용자 보고는 부모 세션이 한다.
 //
-// 상류 `codex-security classify-severity`(기준 npm 0.14.1 — 계약은 0.6.0 과 같음, 0.2.0~0.5.1 도 지원)를 **상류 dist 함수 그대로** 돌린다.
+// 상류 `codex-security classify-severity`(기준 npm 0.15.0 — 계약은 0.6.0 과 같음, 0.2.0~0.5.1 도 지원)를 **상류 dist 함수 그대로** 돌린다.
 // 모델 호출 자리(runReadOnlyCodex → startReadOnlyCodexThread 의 `options.codex`)에만 가짜 Codex 를 넣는다.
 //   근거(주입 가능성): sdk/typescript/src/classify-severity.ts
 //     36행  ClassifySeverityOptions.codex ("@internal Test client for the shared read-only runtime")
@@ -282,7 +282,7 @@ function parseUpstreamPrompt(input) {
   const dataLine = cut < 0 ? input : input.slice(cut + 2);
   if (!UPSTREAM_INSTRUCTION_TEXTS.includes(instructions)) {
     throw new GatewayError(
-      "상류 분류 프롬프트의 지시부가 이 스킬이 고정한 영문 리터럴(npm-v0.1.29~v0.10.0 8문단, v0.10.1~v0.14.1 9문단) 어느 것과도 다르다. 상류가 바뀌었다 — " +
+      "상류 분류 프롬프트의 지시부가 이 스킬이 고정한 영문 리터럴(npm-v0.1.29~v0.10.0 8문단, v0.10.1~v0.15.0 9문단) 어느 것과도 다르다. 상류가 바뀌었다 — " +
         "신뢰 구획에 들어갈 문장을 다시 검토하기 전에는 진행하지 않는다. classify_severity.mjs 의 " +
         "UPSTREAM_CLASSIFY_INSTRUCTION_VARIANTS 출처 주석을 따라 상류 classify-severity.ts 를 다시 대조하라.",
       { upstreamPromptDrift: true },
@@ -334,6 +334,25 @@ const UPSTREAM_CLI_TIMEOUT_MS = 900_000;
 
 function timedOut(error) {
   return Boolean(error) && (error.killed === true || error.signal === "SIGTERM");
+}
+
+function runHelper(launcher, argv, environment) {
+  return new Promise((resolvePromise, reject) => {
+    execFile(
+      launcher,
+      argv,
+      { encoding: "utf8", env: environment, maxBuffer: 64 * 1024 * 1024, timeout: PYTHON_TIMEOUT_MS },
+      (error, stdout, stderr) => {
+        if (timedOut(error)) {
+          reject(new GatewayError(`보조 헬퍼가 제한 시간 ${PYTHON_TIMEOUT_MS / 1000}초 안에 끝나지 않아 중단했다.`));
+        } else if (error) {
+          reject(new GatewayError(`보조 헬퍼가 실패했다: ${(stderr || error.message).trim().slice(0, 400)}`));
+        } else {
+          resolvePromise(stdout);
+        }
+      },
+    ).stdin.end();
+  });
 }
 
 function runPython(python, argv, input, environment) {
@@ -514,12 +533,21 @@ async function readOnlyLoad(sdkDist, { environment, python, scanDir, scanId, fin
   const snapshotDir = await mkdtemp(join(stateDirectory, SNAPSHOT_PREFIX));
   try {
     await chmod(snapshotDir, 0o700);
-    await runPython(
-      python,
-      [join(await runtime.bundledPluginRoot(), "scripts", "snapshot_sqlite.py"), database, join(snapshotDir, "workbench.sqlite3")],
-      "",
-      environment,
-    );
+    const pluginRoot = await runtime.bundledPluginRoot();
+    const snapshotScript = join(pluginRoot, "scripts", "snapshot_sqlite.py");
+    const destination = join(snapshotDir, "workbench.sqlite3");
+    if (await lstat(snapshotScript).then((info) => info.isFile(), () => false)) {
+      await runPython(python, [snapshotScript, database, destination], "", environment);
+    } else {
+      // npm 0.15.0(상류 #3713·#3882)은 snapshot_sqlite.py 를 지우고 같은 일을 런처의
+      // `--helper snapshot-sqlite <원본> <사본>`(node:sqlite backup)으로 옮겼다. Node 는 지금 이
+      // 프로세스를 돌리는 신뢰 Node 를 CODEX_MCP_NODE_PATH 로 넘긴다.
+      await runHelper(
+        join(pluginRoot, "scripts", "launch_codex_security_mcp"),
+        ["--helper", "snapshot-sqlite", database, destination],
+        { ...environment, CODEX_MCP_NODE_PATH: process.execPath },
+      );
+    }
     const store = new severityStore.SeverityStore({ ...environment, CODEX_SECURITY_STATE_DIR: snapshotDir }, scanDir);
     return await store.checkpoint(scanId, findingIds, false).load(result);
   } finally {
@@ -548,7 +576,7 @@ async function severityContract(sdkDist) {
   if (hasDefaultRubric !== (runsSchema !== null)) {
     throw new GatewayError(
       "설치된 상류 dist 의 심각도 계약을 판별할 수 없다(기본 루브릭 모듈과 classificationRunsSchema 중 하나만 있다). " +
-        "이 스킬이 검토한 npm 0.2.0~0.14.1 설치본으로 다시 실행하라.",
+        "이 스킬이 검토한 npm 0.2.0~0.15.0 설치본으로 다시 실행하라.",
     );
   }
   if (!hasDefaultRubric) return { reviews: false, defaultRubric: null, runsSchema: null };
