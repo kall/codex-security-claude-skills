@@ -13,7 +13,7 @@ description: >-
 # codex-security-verify-fix — 수정 검증 (읽기 전용)
 
 codex-security 플러그인의 `verify-fix` 스킬을 Claude가 직접 수행한다. 기준 실측 버전은
-**npm 0.14.1(매니페스트 0.1.95)**다. 입력으로 받은 각 finding이 **현재 체크아웃에서 실제로
+**npm 0.15.0(매니페스트 0.1.95)**다. 입력으로 받은 각 finding이 **현재 체크아웃에서 실제로
 수정됐는지**만 판정한다. 이 스킬은 **저장소를 절대 변경하지 않는다** — 수정·패치 적용이 필요하면
 `codex-security-patch`로 넘긴다.
 
@@ -35,7 +35,7 @@ npm 0.6.0에서는 `042ce4171`(#1854)이 상류 문서에 검증 모드 문단�
 fix(skill): allow readable interactive verification results)가 결과 계약을 바꿨다(태그 `npm-v0.7.0` = 커밋
 `f05a0b096` 재대조. npm 0.8.0(커밋 `71bd7ae0e`)·0.8.1(커밋 `1f2f96d5`)·0.8.2(커밋 `79ff4bde`)는 `skills/verify-fix/`·`remediation.ts`를 바꾸지 않았다. 0.9.1은 `remediation.ts`에 verify 요청 분할만 더했고
 머리말과 판정 열거형은 같다. 0.10.0은 `skills/verify-fix/`를 바꾸지 않았고 `remediation.ts`에는 patch 쪽 `blocked` 사유 문단만 더했다. 0.11.0은 `skills/verify-fix/`에 `continuumAssessment` 문단을, `remediation.ts`에
-호스트 평가가 없을 때의 머리 문장을 더했다. 0.14.0은 그 필드를 `validationAssessments`로 바꿨다. 아래 「판정 방법」에 반영했다). 대화형이면 읽기 쉬운 Markdown을 쓰고, 호출자가 JSON이나 자동화 결과 계약을 요구할 때만
+호스트 평가가 없을 때의 머리 문장을 더했다. 0.14.0은 그 필드를 `validationAssessments`로 바꿨다. 아래 「판정 방법」에 반영했다. 0.15.0(`npm-v0.15.0` = `1ae4d37229`)은 `skills/verify-fix/`에 `security-references` 안내 한 줄만 더했고, 머리 문장 상수(`STANDALONE_REMEDIATION_EVIDENCE`)를 `multi-pass/finding.ts`로 옮겼다. 문장은 같다). 대화형이면 읽기 쉬운 Markdown을 쓰고, 호출자가 JSON이나 자동화 결과 계약을 요구할 때만
 JSON 객체 1개를 낸다("CLI verification workflows explicitly request this contract"). 판정 열거형과 근거
 요건은 두 형식에서 같다. npm 0.12.0(#2296)은 이 문장과 JSON 예시를 `skills/verify-fix/references/json-result.md`로 옮기고,
 CLI는 그 파일 원문을 프롬프트에 넣는다. 형태(`results[].id`·`status`·`evidence`)는 같다. `## When to Use`의 "JSON 결과 계약을 적용하지 않고" 문구도 이에 맞춰 빠졌다.

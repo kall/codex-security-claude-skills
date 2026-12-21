@@ -13,7 +13,7 @@ description: >-
 # codex-security-validate — finding 판정
 
 후보 finding을 검증하고 disposition을 기록한다. 판정 절차는 상류 플러그인 문서를 **읽어서** 따르고,
-이 문서에는 옮겨 적지 않는다. 기준 실측 버전은 **npm 0.14.1(매니페스트 0.1.95)**다.
+이 문서에는 옮겨 적지 않는다. 기준 실측 버전은 **npm 0.15.0(매니페스트 0.1.95)**다.
 
 입력에 따라 두 모드로 나뉜다. 두 모드의 상류 계약이 다르다.
 
@@ -54,6 +54,7 @@ provided; otherwise return a concise readable assessment"를 지우고, `standal
 npm 0.13.0(커밋 `582429da47`)·0.14.0(커밋 `1a9a7881a3`)·0.14.1(커밋 `f2de46bd27`)은 위 문서들과 `standalone-validation-prompt.ts`를
 바꾸지 않았다. 0.14.1은 CLI에서 finding·CVE·패키지 검증을 `cs validate` 하나로 합쳤고(#3842, breaking), 로컬 finding 검증의 기본 출력을
 요약으로 바꿨다(`--format md`·`--format json` 선택). CLI 출력 렌더링의 변화라 이 스킬의 판정 절차와 5절 출력 규칙은 바뀌지 않는다.
+0.15.0(커밋 `1ae4d37229`)은 `skills/validation/SKILL.md`에 `security-references` 안내 한 줄만 더했고 단독 검증 문서와 프롬프트는 같다.
 의존성(CVE·패키지) 검증은 이 스킬이 감싸지 않는다.
 
 태그 `npm-v0.7.0` = 커밋 `f05a0b096cc881242ddf34a4d6b3ce0f322f3cf9`에서 대조했다.

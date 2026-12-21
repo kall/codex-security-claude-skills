@@ -1212,7 +1212,7 @@ else
   bad "H14a-4: threatModelMarkdown=$H14A4_GOT, 스키마 기대=$H14A4_WANT"
 fi
 
-# H14a-5. npm 패키지 version(npmVersion). 매니페스트 버전은 npm 0.1.26~0.14.1 이 모두 0.1.95 라서
+# H14a-5. npm 패키지 version(npmVersion). 매니페스트 버전은 npm 0.1.26~0.15.0 이 모두 0.1.95 라서
 #         사람이 읽는 구분 축은 이 값뿐이다. 기대값은 package.json 을 직접 읽어 정한다.
 H14A5_WANT="$(PY - "$PLUGIN" <<'EOF'
 import json, pathlib, sys
@@ -1257,7 +1257,8 @@ for H14A7_CMD in bind-repo-scopes copy-deep-review-input; do
   case "$H14A7_CMD" in
     bind-repo-scopes)
       H14A7_KEY=bindRepoScopes
-      if [ "$H14A7_KIND" = node-helper ] && [ -f "$PLUGIN/scripts/review_state.py" ]; then
+      # npm 0.15.0(상류 #3713)은 review_state.py 도 지웠다. Node 런타임 사본(workbench_db.mjs 만 있음)도 0.8.0 이후다.
+      if [ "$H14A7_KIND" = node-helper ] && { [ -f "$PLUGIN/scripts/review_state.py" ] || { [ ! -f "$PLUGIN/scripts/workbench_db.py" ] && [ -f "$PLUGIN/scripts/workbench_db.mjs" ]; }; }; then
         H14A7_EXTRA=', "coverageArg": False'
       else
         H14A7_EXTRA=', "coverageArg": True'
@@ -1287,6 +1288,52 @@ if [ "$H14A8" = "True" ]; then
   ok "H14a-8: inScopeInventory.kind=$H14A8_INV·diffRankInput.kind=$H14A8_RANK"
 else
   bad "H14a-8: 기대 kind=$H14A8_INV·$H14A8_RANK, 실제 $(jget "$RUN/h14a.json" '[d.get("inScopeInventory"), d.get("diffRankInput")]')"
+fi
+
+# H14a-9. 워크벤치 CLI·봉인기·검증기(npm 0.15.0, 상류 #3713 이 Python 스크립트를 지움). 기대값은 사본의 파일로 정한다:
+#         workbench_db.py → python, 없고 workbench_db.mjs → node. 봉인기·검증기는 .py 가 있으면 python,
+#         Node 런타임 사본이면 node-helper.
+if [ -f "$PLUGIN/scripts/workbench_db.py" ]; then H14A9_WB=python; elif [ -f "$PLUGIN/scripts/workbench_db.mjs" ]; then H14A9_WB=node; else H14A9_WB=None; fi
+if [ -f "$PLUGIN/scripts/finalize_scan_contract.py" ]; then H14A9_FIN=python; elif [ "$H14A9_WB" = node ]; then H14A9_FIN=node-helper; else H14A9_FIN=None; fi
+if [ -f "$PLUGIN/scripts/validate_scan_contract.py" ]; then H14A9_VAL=python; elif [ "$H14A9_WB" = node ]; then H14A9_VAL=node-helper; else H14A9_VAL=None; fi
+# 신뢰 Node 가 없으면 Node 런타임 사본의 셋 다 불가(kind None)다 — 헬퍼도 워크벤치도 Node 가 필요하다.
+if [ "$H14A9_WB" = node ] && [ "$(jget "$RUN/h14a.json" 'd.get("node") is None')" = True ]; then
+  H14A9_WB=None; H14A9_FIN=None; H14A9_VAL=None
+fi
+H14A9_GOT="$(jget "$RUN/h14a.json" '"%s %s %s" % tuple((d.get(k) or {}).get("kind") for k in ("workbenchCli", "scanFinalizer", "contractValidator"))')"
+if [ "$H14A9_GOT" = "$H14A9_WB $H14A9_FIN $H14A9_VAL" ]; then
+  ok "H14a-9: workbenchCli·scanFinalizer·contractValidator kind=$H14A9_GOT (사본 파일과 일치)"
+else
+  bad "H14a-9: kind=$H14A9_GOT, 기대 $H14A9_WB $H14A9_FIN $H14A9_VAL"
+fi
+# H14a-10. Node 런타임 사본인데 빌드 산출물 mcp/helpers.mjs 가 없으면(상류 소스 체크아웃 형상) workbench_db.mjs 가
+#          ERR_MODULE_NOT_FOUND 로 죽는다. bootstrap 은 그때 workbenchCli 를 불가로 낸다.
+if [ "$H14A9_WB" = node ]; then
+  NOMCP="$RUN/nomcp-plugin"
+  cp -a "$PLUGIN" "$NOMCP" && rm -rf "$NOMCP/mcp"
+  NBOOT_PLUGIN="$NOMCP" nboot "$RUN/h14a10.json" "$NODE_DIR:$EMPTY_BIN"
+  H14A10="$(jget "$RUN/h14a10.json" '(lambda c: c.get("available") is False and c.get("kind") is None and "mcp/helpers.mjs" in str(c.get("reason")))(d.get("workbenchCli") or {})')"
+  if [ "$H14A10" = True ]; then
+    ok "H14a-10: mcp/helpers.mjs 없는 Node 사본 → workbenchCli 불가"
+  else
+    bad "H14a-10: $(jget "$RUN/h14a10.json" 'd.get("workbenchCli")')"
+  fi
+  # H14a-11. node:sqlite 의 DatabaseSync 가 없는 Node(--no-experimental-sqlite 로 흉내)면 workbenchCli 불가.
+  H14A11_NODE="$(jget "$RUN/h14a.json" '(d.get("node") or {}).get("path") or ""')"
+  if [ -n "$H14A11_NODE" ] && "$H14A11_NODE" --no-experimental-sqlite -e '' 2>/dev/null; then
+    mkdir -p "$RUN/nosqlite-bin"
+    printf '#!/bin/sh\nexec %s --no-experimental-sqlite "$@"\n' "$H14A11_NODE" >"$RUN/nosqlite-bin/node"
+    chmod 755 "$RUN/nosqlite-bin/node"
+    nboot "$RUN/h14a11.json" "$NODE_DIR:$EMPTY_BIN" CODEX_MCP_NODE_PATH="$RUN/nosqlite-bin/node"
+    H14A11="$(jget "$RUN/h14a11.json" '(lambda c: c.get("available") is False and "node:sqlite" in str(c.get("reason")))(d.get("workbenchCli") or {})')"
+    if [ "$H14A11" = True ]; then
+      ok "H14a-11: node:sqlite 없는 신뢰 Node → workbenchCli 불가"
+    else
+      bad "H14a-11: $(jget "$RUN/h14a11.json" '[d.get("node"), d.get("workbenchCli")]')"
+    fi
+  else
+    skip "H14a-11: --no-experimental-sqlite 를 받는 Node 가 없어 확인할 수 없습니다"
+  fi
 fi
 
 # H14b. 헬퍼 파일이 없는 플러그인 사본(상류 소스 체크아웃 형상)이면 불가 + "헬퍼 파일 없음".

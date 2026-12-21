@@ -13,7 +13,7 @@ description: >-
 
 상류 npm CLI의 `codex-security classify-severity`는 finding마다 OpenAI 모델을 호출한다(npm 0.6.0부터는
 finding마다 `--runs`번, 기본 3번). 구독 사용자는 이 명령을 쓸 수 없다. 이 스킬은 **모델 호출 자리만** 도구
-없는 격리 서브에이전트로 바꾸고, 나머지는 모두 상류 코드로 실행한다. 기준 실측 버전은 **npm 0.14.1**이다.
+없는 격리 서브에이전트로 바꾸고, 나머지는 모두 상류 코드로 실행한다. 기준 실측 버전은 **npm 0.15.0**이다.
 npm 0.7.0·0.8.0의 분류 계약은 0.6.0과 같다(아래 "0.7.0 재대조"·"0.8.0 재대조"). npm 0.2.0~0.5.1도 같은 스크립트로 동작한다(그 버전
 계약으로 — 아래 "버전별 계약"). `repro-u8` S 블록이 0.7.0·0.6.0과 0.5.1에서 확인한다.
 
@@ -171,7 +171,7 @@ python3 <codex-security-scan 스킬 dir>/scripts/bootstrap.py --target-repo <현
 | `ok: false` | `stage`·`error`를 그대로 전한다 |
 | `sdk.dist: null` | `sdk.reason`을 전한다. 상류 함수가 든 `dist/`가 없다 — `npm install -g @openai/codex-security` 설치본(npm 0.1.26 이상)을 쓰라고 안내 |
 | `node: null` | "신뢰할 수 있는 Node 없음". 대상 저장소 밖의 Node를 PATH에 두라고 안내 |
-| `python: null` | "플러그인 Python 3.10+ 없음" |
+| `python: null` | "플러그인 Python 3.10+ 없음"(npm 0.15.0에서도 이 스킬의 부트스트랩·보조 스크립트에 필요하다) |
 | 0.5.1 이하이고 루브릭이 없는데 `sdk.cli: null` | 0.5.1 이하의 루브릭 없는 분류는 상류 CLI에 위임하므로 진행할 수 없다. 위와 같은 설치 안내(0.6.0 이상은 CLI가 필요 없다) |
 
 셸 명령에 값을 넣을 때는 **인용본을 맨몸으로** 쓴다(다시 `"…"`로 감싸지 않는다 — 이유는
@@ -205,7 +205,7 @@ env -i <trusted_child_env> <node> <classify_script> <하위 명령> --sdk-dist <
 - 출력은 JSON 1개다(`prompt`만 원문 텍스트). exit 0 = 성공, 2 = 거부·실패(`error`와 상류 원문
   `upstreamError`가 실림), 1 = 사용법 오류.
 
-**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 npm 0.14.1 — 다르면 "플러그인 버전이 기준과
+**시작 고지**: 플러그인 경로와 `pluginVersion`(기준 npm 0.15.0 — 다르면 "플러그인 버전이 기준과
 다름 — 상류 계약이 바뀌었을 수 있음" 경고), 스캔 입력, 루브릭 유무(0.6.0 이상에서 없으면 "상류 기본 루브릭"),
 리뷰 횟수와 서브에이전트 호출 수(`prepare`의 `classificationRuns`·`subagentCalls`), 그리고 **"스캔 산출물과
 저장소 파일은 바꾸지 않고 `severity-classification.json`과 워크벤치 평가만 쓴다"**를 알린다.
@@ -250,7 +250,7 @@ env -i <trusted_child_env> <node> <classify_script> prepare --sdk-dist <sdk_dist
 
 `prepare`는 **워크벤치에 아무것도 쓰지 않는다.** 상류 분류를 가짜 Codex(프롬프트 기록)와 읽기 전용
 체크포인트로 한 번 돌린다. 상류 `begin`은 스캔 선택 행을 덮어쓰는(0.3.0부터는 스캔별 행 복사도 하는) 쓰기라서
-실제 워크벤치 DB에는 부르지 않는다. 대신 상류 플러그인 `scripts/snapshot_sqlite.py`로 DB를 상태 디렉터리 안의
+실제 워크벤치 DB에는 부르지 않는다. 대신 상류 플러그인 `scripts/snapshot_sqlite.py`(npm 0.15.0부터는 `launch_codex_security_mcp --helper snapshot-sqlite`, `node:sqlite` 백업)로 DB를 상태 디렉터리 안의
 임시 사본(`.severity-readonly-XXXXXX`, 0700)에 복사하고, 그 사본에 상류 `SeverityStore.checkpoint().load`를
 그대로 부른다. 재사용 규칙(루브릭·지식 베이스 digest가 같은 행만, 0.3.0부터의 스캔별 행 우선)은 설치된 상류
 버전의 것이 그대로 쓰인다(0.6.0은 `classificationRuns`가 같은 행만). 사본은 끝나면 지운다. 그러면 사용자가 판정 단계에서 멈춰도 이전 분류가 그대로 남는다.

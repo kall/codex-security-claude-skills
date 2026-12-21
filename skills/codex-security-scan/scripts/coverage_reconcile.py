@@ -1041,7 +1041,7 @@ def run(args: argparse.Namespace, out) -> tuple[int, dict[str, Any]]:
         # 있으면 "통과, 진행하세요"로 요약돼 완전 커버리지처럼 전달된다.
         print(
             "판정: 통과 — 커버리지가 리뷰 로그와 일치하고 모든 finding 경로가 유효합니다. "
-            "finalize_scan_contract.py 를 진행하세요."
+            "봉인(bootstrap scanFinalizer)을 진행하세요."
             + (
                 " 단, 커버리지가 완전하지 않은데 deferred 가 비어 SARIF 는 이를 "
                 "드러내지 않습니다 — 최종 보고에 완결성을 명시하세요."

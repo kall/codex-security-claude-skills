@@ -115,7 +115,17 @@ run() {
   return 0
 }
 
-wb() { "${PY[@]}" "$SCRIPTS/workbench_db.py" "$@"; }
+# npm 0.15.0(상류 #3713)은 Python 스크립트를 지웠다. Node 런타임 사본이면 워크벤치는
+# `node scripts/workbench_db.mjs`, 봉인·검증은 런처의 `--helper finalize-scan-contract|validate-scan-contract`.
+if [ ! -f "$SCRIPTS/workbench_db.py" ] && [ -f "$SCRIPTS/workbench_db.mjs" ]; then
+  wb() { node "$SCRIPTS/workbench_db.mjs" "$@"; }
+  FIN() { CODEX_MCP_NODE_PATH="$(command -v node)" "$SCRIPTS/launch_codex_security_mcp" --helper finalize-scan-contract "$@"; }
+  VAL() { CODEX_MCP_NODE_PATH="$(command -v node)" "$SCRIPTS/launch_codex_security_mcp" --helper validate-scan-contract "$@"; }
+else
+  wb() { "${PY[@]}" "$SCRIPTS/workbench_db.py" "$@"; }
+  FIN() { "${PY[@]}" "$SCRIPTS/finalize_scan_contract.py" "$@"; }
+  VAL() { "${PY[@]}" "$SCRIPTS/validate_scan_contract.py" "$@"; }
+fi
 sha() { "${PY[@]}" -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$1"; }
 recipe() {
   "${PY[@]}" -c 'import json,sys; print(json.dumps({"repository": sys.argv[1], "mode": "standard", "config": {}, "target": {"kind": "repository", "paths": []}}))' "$1"
@@ -337,8 +347,8 @@ PYEOF
 
 say "S4. 초안 작성 → finalize_scan_contract.py (seal 성공 기대) → validate_scan_contract.py"
 make_draft "$SCAN" "$OUT/get-scan.json" "$PLUGIN" | tee -a "$LOG"
-run "S4 finalize (seal)" "${PY[@]}" "$SCRIPTS/finalize_scan_contract.py" --scan-dir "$SCAN"
-run "S4 validate_scan_contract" "${PY[@]}" "$SCRIPTS/validate_scan_contract.py" --scan-dir "$SCAN"
+run "S4 finalize (seal)" FIN --scan-dir "$SCAN"
+run "S4 validate_scan_contract" VAL --scan-dir "$SCAN"
 echo "scan-dir 내용:" | tee -a "$LOG"
 (cd "$SCAN" && find . -type f | sort) | tee -a "$LOG"
 # finalize-first 산출물이 실제로 존재해야 보존 검증이 의미 있다. 없으면 S4가
@@ -364,7 +374,7 @@ if [ -n "$REPORT_SHA_BEFORE" ] && [ "$REPORT_SHA_BEFORE" = "$(sha "$SCAN/report.
   echo "report.md     : 무변경 OK" | tee -a "$LOG"; else echo "report.md     : 변경됨/소실 FAIL" | tee -a "$LOG"; fi
 if [ -n "$SARIF_SHA_BEFORE" ] && [ "$SARIF_SHA_BEFORE" = "$(sha "$SCAN/exports/results.sarif")" ]; then
   echo "results.sarif : 무변경 OK" | tee -a "$LOG"; else echo "results.sarif : 변경됨/소실 FAIL" | tee -a "$LOG"; fi
-run "S5 validate_scan_contract (게이트 반응 후)" "${PY[@]}" "$SCRIPTS/validate_scan_contract.py" --scan-dir "$SCAN"
+run "S5 validate_scan_contract (게이트 반응 후)" VAL --scan-dir "$SCAN"
 
 say "S6. 수정 되돌리고 complete-scan 재시도 — 성공 기대 (exit 0)"
 git -C "$REPO" checkout -- src/extract.py
@@ -412,7 +422,7 @@ probe() {
   wb get-scan --scan-id "$sid" > "$dir.get.json"
   make_draft "$dir" "$dir.get.json" "$PLUGIN" "$mismatch" > /dev/null
   if [ "$seal" = yes ]; then
-    "${PY[@]}" "$SCRIPTS/finalize_scan_contract.py" --scan-dir "$dir" > /dev/null 2> "$dir.seal.err"
+    FIN --scan-dir "$dir" > /dev/null 2> "$dir.seal.err"
     printf '  [%s] finalize(seal) exit=%d %s\n' "$label" "$?" "$(head -c 200 "$dir.seal.err")" | tee -a "$LOG"
   fi
   wb complete-scan --scan-id "$sid" > /dev/null 2> "$dir.err"
@@ -448,7 +458,7 @@ SCAN_ID3="$("${PY[@]}" -c "import json;print(json.load(open('$LAST_STDOUT'))['sc
 run "S9 get-scan (3rd)" wb get-scan --scan-id "$SCAN_ID3"
 cp "$LAST_STDOUT" "$OUT/get-scan3.json"
 make_draft "$OUT/scan3" "$OUT/get-scan3.json" "$PLUGIN" | tee -a "$LOG"
-run "S9 finalize (seal, 3rd)" "${PY[@]}" "$SCRIPTS/finalize_scan_contract.py" --scan-dir "$OUT/scan3"
+run "S9 finalize (seal, 3rd)" FIN --scan-dir "$OUT/scan3"
 run "S9 complete-scan --claim-token" wb complete-scan --scan-id "$SCAN_ID3" \
   --claim-token 00000000-0000-4000-8000-000000000000
 S9_CODE=$LAST_CODE

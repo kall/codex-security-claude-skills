@@ -13,7 +13,7 @@ description: >-
 결박되어 있어 동등 재현이 불가능하다. 이 스킬은 **정직한 축소판**이다 — 동등하지 않음을 이름·고지·
 요약에 명시한다(KTD3).
 
-**기준: npm 0.14.1(태그 `npm-v0.14.1`).** npm 0.2.0~0.14.0 설치본에서도 같은 절차로 동작한다(아래
+**기준: npm 0.15.0(태그 `npm-v0.15.0`).** npm 0.2.0~0.14.1 설치본에서도 같은 절차로 동작한다(아래
 「인벤토리」의 버전 메모, 실측: `docs/verification/phase4-deep-lite-pipeline.md`).
 
 **상류 저장 정책(`references/artifact-storage.md`)은 적용하지 않는다(P6-KTD8).** 근거와 범위는 Phase 1
@@ -140,9 +140,14 @@ Agent 도구에는 도구 허용 목록 인자가 없고, 내장 유형(Explore 
 
 ## 후속 단계 (R10 — Phase 1·2 계약 그대로)
 
-validation(compact 1회) → attack-path(compact 1회) → canonical JSON(순서 있는 결과 매핑) →
-`bind-repo-scopes`(필요 시) → `coverage_reconcile.py`(정산 R9·경로 R10) → `finalize_scan_contract.py`
+validation(compact 1회) → attack-path(compact 1회) → 취약점 체인(npm 0.15.0+, Phase 1 SKILL.md 4b. 부모가 단일 원장에
+1회. 상류는 워커마다 `core-scan.md` 9항을 거치지만 deep-lite 워커는 파일 리뷰만 하므로 원장 전체를 보는 부모가 한다) →
+canonical JSON(순서 있는 결과 매핑) →
+`bind-repo-scopes`(필요 시) → `coverage_reconcile.py`(정산 R9·경로 R10) → 봉인(부트스트랩 `scanFinalizer`: `finalize_scan_contract.py`
+또는 npm 0.15.0의 `--helper finalize-scan-contract`)
 (리페어 루프) → `workbench_glue.py complete`(게이트 실패 3선택지). Phase 1·2 SKILL.md를 참조한다.
+npm 0.15.0의 `references/deep-scan/discovery.md`는 상류 네이티브 deep 워커의 프롬프트 틀(피어 노트·드래프트 도구)이다.
+deep-lite 워커는 위 「리뷰 팬아웃」 계약을 쓰므로 이 파일을 읽지 않는다.
 
 - **`bind-repo-scopes`의 위치**: npm 0.2.0은 `generate_rank_input.py bind-repo-scopes`(Python), npm 0.3.0부터는
   Node 헬퍼(`launch_codex_security_mcp --helper bind-repo-scopes`, 인자 같음)다. 0.4.0~0.6.0의 Python

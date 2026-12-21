@@ -916,7 +916,7 @@ async function handlePrepare(args) {
     if (typeof checkPolicyOutputDirectory !== "function") {
       throw new GatewayError(
         "상류 runtime.js 에 정책 출력 디렉터리 검사 함수(preparePolicyOutputDirectory·" +
-          "requirePrivatePolicyOutputDirectory)가 없다. 이 스킬이 검토한 npm 0.2.0~0.14.1 설치본으로 다시 실행하라.",
+          "requirePrivatePolicyOutputDirectory)가 없다. 이 스킬이 검토한 npm 0.2.0~0.15.0 설치본으로 다시 실행하라.",
       );
     }
     await checkPolicyOutputDirectory(outputDir);
@@ -1079,6 +1079,16 @@ const EXPORT_ENVIRONMENT_KEYS = ["PATH", "TMP", "TEMP", "TMPDIR", "PYTHON", "LAN
 async function saveModelDocument(session, outputDir, python) {
   let warning;
   try {
+    // npm 0.15.0(상류 #3713)은 finalize_scan_contract.py 를 지웠다. 상류 security-policy.js 와 같이
+    // artifact-export.js 의 writeThreatModel(같은 프로세스의 Node 헬퍼)로 투영한다. 반환값이 경고다.
+    const finalizer = join(session.pluginRoot, "scripts", "finalize_scan_contract.py");
+    if (!(await lstat(finalizer).then((info) => info.isFile(), () => false))) {
+      const artifact = await loadUpstream(session.sdkDist, "artifact-export.js");
+      warning = await artifact.writeThreatModel(outputDir);
+      return warning
+        ? { path: null, warning }
+        : { path: join(outputDir, STAGE_FILES.threat_model), warning: null };
+    }
     const runtime = await loadUpstream(session.sdkDist, "runtime.js");
     const environment = runtime.pythonUtf8Environment(
       Object.fromEntries(EXPORT_ENVIRONMENT_KEYS.filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])),

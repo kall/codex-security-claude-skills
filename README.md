@@ -18,7 +18,7 @@ is installed at runtime.
 Download the release tarball and install it. Or just paste this into a Claude Code session:
 
 ```
-Install https://github.com/kall/codex-security-claude-skills/releases/tag/v0.14.1
+Install https://github.com/kall/codex-security-claude-skills/releases/tag/v0.15.0
 ```
 
 ```bash
@@ -37,7 +37,7 @@ unavailable — whole-repository scans cannot start) / 1 = failure**. If the
 plugin is missing, it prints the install command (it does not install automatically):
 
 ```bash
-npm install -g @openai/codex-security     # Node 22+
+npm install -g @openai/codex-security     # Node 22.22.2+ or 24.15+
 ```
 
 Restart Claude Code, then invoke:
@@ -66,17 +66,17 @@ Full usage, environment variables, and troubleshooting:
 ## Requirements
 
 Claude Code (subscription login) · Python 3.10+ · git · the codex-security bundled plugin.
-Node 22+ is needed for the plugin's npm install, the scan's candidate normalization (npm 0.2.0
+Node 22.22.2+ or 24.15+ is needed for the plugin's npm install, the scan's candidate normalization (npm 0.2.0
 moved it to an upstream Node helper), the full-scan inventory (npm 0.7.0 moved it to the upstream Node
 helper), scoped-path and diff scans (npm 0.3.0 moved `bind-repo-scopes` and
 `copy-deep-review-input` to the Node helper), the scan's SECURITY.md policy resolution (upstream Node helper),
 `codex-security-policy` and `codex-security-classify-severity`, and for querying the official CLI's history.
 Linux/macOS (Windows via WSL).
 
-Verified combination: `@openai/codex-security@0.14.1` (plugin manifest `0.1.95`). npm 0.1.26 through
-0.14.1 all report manifest `0.1.95`, so the manifest version warning cannot tell them apart. The skills
+Verified combination: `@openai/codex-security@0.15.0` (plugin manifest `0.1.95`). npm 0.1.26 through
+0.15.0 all report manifest `0.1.95`, so the manifest version warning cannot tell them apart. The skills
 detect version-specific behavior from plugin files instead, and `--check` also shows the npm version.
-Install npm 0.14.1. On isolated installs of npm 0.14.1, 0.13.0, 0.12.1 and 0.10.1, all five self-check scripts (`repro-u4`,
+Install npm 0.15.0. On isolated installs of npm 0.15.0, 0.14.1, 0.13.0 and 0.10.1, all five self-check scripts (`repro-u4`,
 `repro-u1`, `repro-u7`, `repro-u5`, `repro-u8`) report FAIL 0. The same scripts reported FAIL 0 on npm 0.8.0 and
 0.7.0 for the v0.8.0 release; they were not re-run this time. The result for 0.6.0 is from the v0.7.0 release
 and was not re-run this time: all five scripts exited 0. The result for 0.5.1 is from the v0.6.0 release
@@ -95,7 +95,7 @@ From npm 0.2.0 the scan skills need the npm package: an upstream source checkout
 helper, so candidate normalization is unavailable and the scans stop at step 0. npm 0.3.0, 0.4.0, 0.5.0, 0.5.1, 0.6.0, and 0.7.0 add
 more state-database migrations (per-scan severity tables in 0.3.0, issue receipts in 0.4.0, scan source scopes
 in 0.5.0, deep-scan worker thread history in 0.5.1, severity review counts and external source reports in 0.6.0,
-deep-scan migrations 54–57 in 0.7.0; 0.8.0 to 0.8.2 add none; 0.8.3 to 0.9.1 add migrations 58–64; 0.10.0 adds 65–72; 0.10.1 and 0.11.0 add none; 0.12.0 adds 73–74; 0.12.1 adds none; 0.13.0 adds 75; 0.14.0 and 0.14.1 add none); back up
+deep-scan migrations 54–57 in 0.7.0; 0.8.0 to 0.8.2 add none; 0.8.3 to 0.9.1 add migrations 58–64; 0.10.0 adds 65–72; 0.10.1 and 0.11.0 add none; 0.12.0 adds 73–74; 0.12.1 adds none; 0.13.0 adds 75; 0.14.0 and 0.14.1 add none; 0.15.0 adds 76–81); back up
 `~/.codex/state/plugins/codex-security` before upgrading a global install.
 
 The deep-lite skill changed with npm 0.4.0: upstream removed the ranking helpers, so deep-lite now reviews
@@ -138,7 +138,7 @@ manifest only and sets `coverage.includePaths` itself.
 npm 0.8.2 renamed the upstream policy output-directory check (#2120). With earlier releases of these skills,
 `codex-security-policy` fails at `prepare` on npm 0.8.2; this release picks whichever function the installed copy has.
 
-**Do not run `codex-security skills add` (npm 0.14.1 still has it).** It deletes `~/.claude/skills/codex-security-<command>`
+**Do not run `codex-security skills add` (npm 0.15.0 still has it).** It deletes `~/.claude/skills/codex-security-<command>`
 and replaces it with a link to an upstream skill that only calls the login-requiring CLI. Six names collide
 with these skills (scan, policy, patch, validate, verify-fix, classify-severity). `install.sh --check`
 reports overwritten skills; reinstall with `bash skills/install.sh --force` (`--copy --force` for copies).

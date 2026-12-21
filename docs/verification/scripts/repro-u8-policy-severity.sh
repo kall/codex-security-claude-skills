@@ -509,10 +509,20 @@ OUT6E="$(jget "$RUN/p6e.json" 'd["outputDir"]')"
 stage_json "$(jget "$RUN/p6e.json" 'd["stageResultFiles"]["architecture"]')" "# Spec"
 RP save-stage --output-dir "$OUT6E" --stage architecture >/dev/null; expect_exit 0 $? "P6e architecture 저장"
 stage_json "$(jget "$RUN/p6e.json" 'd["stageResultFiles"]["threat_model"]')" "# Model"
+# npm 0.15.0+(finalize_scan_contract.py 없음)는 같은 프로세스의 Node 헬퍼로 투영하므로 인터프리터를 보지
+# 않는다. 그때는 threatmodel.md 자리에 디렉터리를 미리 두어 쓰기를 실패시킨다.
+P6E_NODE=0; [ -f "$PLUGIN_ROOT/scripts/finalize_scan_contract.py" ] || P6E_NODE=1
+[ "$P6E_NODE" = 1 ] && mkdir "$OUT6E/threatmodel.md"
 RP save-stage --output-dir "$OUT6E" --stage threat_model --python "$RUN/no-such-python" >"$RUN/s6e.json"; expect_exit 0 $? "P6e 투영 실패여도 threat_model 저장 성공"
 expect_eq "None" "$(jget "$RUN/s6e.json" 'repr(d["path"])')" "P6e path=null"
-contains "$(jget "$RUN/s6e.json" 'd["threatModelWarning"] or ""')" "Could not save threatmodel.md" "P6e 투영 실패 경고"
-[ -e "$OUT6E/threatmodel.md" ] && bad "P6e threatmodel.md 가 생김" || ok "P6e threatmodel.md 없음"
+# 0.15.0 Node 헬퍼는 자기 경고("Automatic threat model save failed: …")를 돌려주고 상류도 그대로 싣는다.
+P6E_WARN="Could not save threatmodel.md"; [ "$P6E_NODE" = 1 ] && P6E_WARN="Automatic threat model save failed"
+contains "$(jget "$RUN/s6e.json" 'd["threatModelWarning"] or ""')" "$P6E_WARN" "P6e 투영 실패 경고"
+if [ "$P6E_NODE" = 1 ]; then
+  [ -f "$OUT6E/threatmodel.md" ] && bad "P6e threatmodel.md 가 생김" || ok "P6e threatmodel.md 없음(미리 둔 디렉터리 그대로)"
+else
+  [ -e "$OUT6E/threatmodel.md" ] && bad "P6e threatmodel.md 가 생김" || ok "P6e threatmodel.md 없음"
+fi
 expect_eq "threat_model_ready|# Model" "$(jget "$OUT6E/policy-draft.json" 'd["status"] + "|" + d["threatModel"]["content"]')" "P6e 정본은 매니페스트에 남음"
 RP cleanup --output-dir "$OUT6E" >/dev/null
 # P4c 초안 크기: 1 MiB 를 넘는 policy 초안은 npm 0.6.0 이하에서 거부(상류 validatePolicyContent), 0.7.0

@@ -35,7 +35,7 @@ bash "$PKG/skills/install.sh" --copy --check
 사용자 결정이다):
 
 ```bash
-npm install -g @openai/codex-security                 # Node 22+
+npm install -g @openai/codex-security                 # Node 22.22.2+ 또는 24.15+
 bash "$PKG/skills/install.sh" --copy --force --check   # 다시 확인
 ```
 
@@ -199,7 +199,7 @@ import하므로, 같은 스킬 루트에 같은 버전으로 설치돼 있어야
 복사 모드로 설치했다면 저장소 clone은 지워도 되지만, 3.1절 (c) 자동 탐색과 8절 재검증
 스크립트는 저장소가 있어야 쓸 수 있다.
 
-> **상류 `codex-security skills add`와 충돌한다(npm 0.2.0~0.14.1).** 상류 CLI의 `skills add`는 CLI 명령마다
+> **상류 `codex-security skills add`와 충돌한다(npm 0.2.0~0.15.0).** 상류 CLI의 `skills add`는 CLI 명령마다
 > `codex-security-<명령>` 스킬을 만든다. 그리고 `~/.claude/skills/<이름>`을 **강제로 지우고**
 > `~/.agents/skills/<이름>`을 가리키는 심링크로 바꾼다(`incur`의 `install`, 2026-10-14 코드 확인과 임시 HOME 실측).
 > 이 저장소의 스킬 6개(`codex-security-scan`·`-policy`·`-patch`·`-validate`·`-verify-fix`·`-classify-severity`)와
@@ -276,7 +276,7 @@ npm 0.2.0에서는 `"0.2.0"`·`true`·`"kind": "python"`이다. `bindRepoScopes.
 | `inScopeInventory` | 인벤토리 생성 경로. `python`(npm 0.6.0 이하 `scripts/generate_in_scope_files.py`) 또는 `node-helper`(npm 0.7.0부터 `--helper generate-in-scope-files`, #1432) | `available: false`·`kind: null`과 `reason`. 전체·diff·deep 스캔이 0단계에서 중단한다 |
 | `diffRankInput` | diff 스캔의 diff 목록 생성 경로. `python`(npm 0.6.0 이하 `generate_rank_input.py make-diff-rank-input`) 또는 `node-helper`(npm 0.7.0부터 `--helper make-diff-rank-input`) | `available: false`·`kind: null`과 `reason`. diff 스캔이 0단계에서 중단한다 |
 
-npm 0.1.26~0.14.1은 매니페스트 버전이 모두 `0.1.95`라서 `pluginVersion`으로는 구분할 수 없다. 위 필드들은
+npm 0.1.26~0.15.0은 매니페스트 버전이 모두 `0.1.95`라서 `pluginVersion`으로는 구분할 수 없다. 위 필드들은
 버전 대신 파일(정규화·인벤토리 스크립트 존재, 스키마의 markdown 대안·`completeness` 필드, Python 하위 명령 존재,
 `scripts/review_state.py` 존재)로 판별한다.
 `install.sh --check`는 `inScopeInventory`를 `인벤토리` 줄로, `diffRankInput`을 `diff 목록` 줄로 보여 준다.
@@ -287,8 +287,9 @@ npm 0.1.26~0.14.1은 매니페스트 버전이 모두 `0.1.95`라서 `pluginVers
 
 ### 3.4 플러그인 사본별 동작 차이 확인 (권장)
 
-**매니페스트 0.1.95(npm 0.14.1) 기준으로는 두 사본이 같게 동작한다** — npm 배포본과 GitHub 저장소
-체크아웃 모두 워킹트리가 변경돼도 **종결은 성공하고 경고만** 남긴다. 태그 `npm-v0.1.32`로 빌드한 패키지에서
+**매니페스트 0.1.95(npm 0.14.1까지) 기준으로는 두 사본이 같게 동작한다** — npm 배포본과 GitHub 저장소
+체크아웃 모두 워킹트리가 변경돼도 **종결은 성공하고 경고만** 남긴다. npm 0.15.0 소스 체크아웃은 플러그인을 빌드해야
+Node 헬퍼가 생기므로 이 비교를 하지 않았다. npm 0.15.0 배포본은 `repro-u3.sh` S5가 `exit=0`이다(2026-12-21 실측). 태그 `npm-v0.1.32`로 빌드한 패키지에서
 `repro-u3.sh` S5가 `exit=0`이었고 경고 문구도 같았다(2026-09-30 재실측). npm 0.1.32의
 `scripts/workbench_target.py`는 Git 실행 파일 선택과 커밋 diff digest 함수가 늘었지만 게이트 판정은 그대로다.
 태그 체크아웃의 `scripts/`는 빌드 사본과 파일 단위로 같다. 체크아웃 사본에
@@ -304,20 +305,23 @@ npm 0.1.26~0.14.1은 매니페스트 버전이 모두 `0.1.95`라서 `pluginVers
 0.6.0은 마이그레이션 52로 심각도 평가 표 세 개에 리뷰 횟수 열(`classification_runs`)을, 53으로 외부 소스 리포트 표
 (`external_source_reports`)를 더했다. 0.7.0은 마이그레이션 54~57을 더했다(모두 deep 스캔 관련). 0.8.0·0.8.1·0.8.2는 마이그레이션을 더하지 않았다(`scripts/workbench_schema.py`가
 0.7.0과 같다). 0.8.3은 58~60(deep 스캔 검토 표면 수, 서비스 계층, 심각도 루브릭 출처), 0.9.0은 61~63(스캔 시작 출처,
-수명주기 스냅샷, deep 워커 시도), 0.9.1은 64(스캔 로그 완료 경계)를 더했다. 0.10.0은 65~72를 더했다(Windows deep 스캔 재개 바인딩, 저장소 식별 저장과 체크아웃 경계, 외부 finding import 출처). 0.10.1·0.11.0은 더하지 않았고, 0.12.0은 73~74(조사 시간 허용치, 완료 스캔 이력 증거)를 더했다. 0.12.1은 더하지 않았다(`scripts/workbench_schema.py`가 0.12.0과 같다). 0.13.0은 75(handoff 전용 issue receipt 구분)를 더했고 0.14.0·0.14.1은 더하지 않았다. 이 문서의 번호는 마이그레이션 개수다. 상류 `shared/workbench-migrations.json`의 `version` 값은 72 다음이 81이라 73~75번째가 81~83이다.
+수명주기 스냅샷, deep 워커 시도), 0.9.1은 64(스캔 로그 완료 경계)를 더했다. 0.10.0은 65~72를 더했다(Windows deep 스캔 재개 바인딩, 저장소 식별 저장과 체크아웃 경계, 외부 finding import 출처). 0.10.1·0.11.0은 더하지 않았고, 0.12.0은 73~74(조사 시간 허용치, 완료 스캔 이력 증거)를 더했다. 0.12.1은 더하지 않았다(`scripts/workbench_schema.py`가 0.12.0과 같다). 0.13.0은 75(handoff 전용 issue receipt 구분)를 더했고 0.14.0·0.14.1은 더하지 않았다. 0.15.0은 76~81(macOS 저장소 생성 시각·세대, 검토된 패치 재생 경로, 의존성 리뷰 선택, Standard 스캔 finding 갱신, 스캔·워커 지시 digest)을 더했다. 이 문서의 번호는 마이그레이션 개수다. 상류 `shared/workbench-migrations.json`의 `version` 값은 72 다음이 81이라 73~75번째가 81~83이고, 76~81번째는 84~87·91·92다.
 새 버전으로 한 번 연 상태 DB를 이전 버전으로 다시 쓸 수 있다는 보장이 없다. 그래서 전역 설치본을 올리기 전에
 상태 디렉터리(`~/.codex/state/plugins/codex-security`)를 백업한다.
 
 과거(플러그인 0.1.14)에는 **같은 매니페스트 버전에서도 사본에 따라 처리가 달랐으므로**(하드 실패
 vs 경고), 오래된 사본을 쓰거나 상류가 다시 바꿀 수 있다는 전제로 아래 프로브를 유지한다.
+하드 게이트(`require_unchanged_target`)는 상류 `7cb6e0b763`(#78)에서 지워졌다. npm 0.10.1~0.15.0 사본에는 이 함수가 없다(실측).
+그래서 최근 Python 사본은 "경고 사본"을 출력한다. npm 0.15.0은 `workbench_db.py`가 없으므로 "판별 불가"를 출력한다.
 
 ```bash
 PLUGIN=$(python3 "${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"/codex-security-scan/scripts/bootstrap.py \
   --target-repo /path/to/target-repo --no-scan-dir | python3 -c 'import json,sys;print(json.load(sys.stdin)["pluginRoot"])')
 
-grep -q "def require_unchanged_target" "$PLUGIN/scripts/workbench_db.py" \
+[ -f "$PLUGIN/scripts/workbench_db.py" ] || echo "판별 불가: Node 워크벤치 사본(npm 0.15.0+, workbench_db.mjs)"
+[ -f "$PLUGIN/scripts/workbench_db.py" ] && grep -q "def require_unchanged_target" "$PLUGIN/scripts/workbench_db.py" \
   && echo "하드 게이트 사본: 스캔 중 저장소가 변경되면 이력 종결(complete)이 실패한다" \
-  || echo "경고 사본: 변경돼도 종결은 성공하고 경고만 남는다(결과는 등록 시점 스냅샷 기준)"
+  || { [ -f "$PLUGIN/scripts/workbench_db.py" ] && echo "경고 사본: 변경돼도 종결은 성공하고 경고만 남는다(결과는 등록 시점 스냅샷 기준)"; }
 ```
 
 | 사본 / 시점 | 스캔 중 워킹트리 변경 후 종결 시 | 실측 메시지 |
@@ -419,7 +423,7 @@ Claude Code 세션에서 슬래시로 호출하거나, 자연어로 요청하면
 
 진행 순서: bootstrap → (선택) 워크벤치 등록 → 위협 모델 → 인벤토리 + **스코프 내 전 파일 리뷰** →
 validation(compact) → attack-path(compact) → canonical JSON 3종 draft → 커버리지 정산 → 봉인
-(`finalize_scan_contract.py`) → (선택) 워크벤치 종결.
+(`finalize_scan_contract.py`, npm 0.15.0부터는 `launch_codex_security_mcp --helper finalize-scan-contract`) → (선택) 워크벤치 종결.
 
 산출물은 대상 저장소 **밖**에 생성된다(디렉터리 0700, 파일 0600):
 
@@ -514,7 +518,7 @@ diff 대상으로 워크벤치에 등록할 수 없다. 스킬은 저장소 전�
 - **ledger 모드**: 스캔 파이프라인의 상류 `skills/validation/SKILL.md` 규칙대로 판정한다. 원장의 모든 행에
   `validation` 객체를 하나씩 추가하고, discovery 필드와 행 순서를 보존하며 원자적으로 재작성한다. 이미 판정된
   행은 재판정 여부를 먼저 묻는다.
-- **단독 모드**: 상류 `codex-security validate`(npm 0.3.0부터, #1423. 기준 0.14.1)와 같이 **소스 증거만으로** 판정한다. 스킬이
+- **단독 모드**: 상류 `codex-security validate`(npm 0.3.0부터, #1423. 기준 0.15.0)와 같이 **소스 증거만으로** 판정한다. 스킬이
   런타임에 상류 `references/standalone-validation.md`와 `references/static-finding-assessment.md`를 읽고 따른다.
   읽기 도구만 쓰고, 대상 코드 실행·빌드·테스트·PoC·네트워크 접근을 하지 않으며, 보고서 파일을 쓰지 않는다.
   상류는 이 제약을 읽기 전용 샌드박스와 네트워크 차단으로 강제하지만, 이 스킬에는 그 샌드박스가 없어
@@ -611,7 +615,7 @@ diff만 평가하고 아무것도 실행하지 않으므로 실행 승인을 요
 해결되는** finding을 그룹화해 이력을 연결한다(공식 `scans match` 대체 — 그 명령은 SDK가 Codex
 스레드를 직접 여는 유일한 지점이라 OpenAI 인증 없이는 막혀 있다).
 
-매칭은 상류 0.1.29~0.14.1 `scans match`와 같은 순서로 진행한다. 이 구간에 판정 문장과 조정 결과는 바뀌지 않았다.
+매칭은 상류 0.1.29~0.15.0 `scans match`와 같은 순서로 진행한다. 이 구간에 판정 문장과 조정 결과는 바뀌지 않았다.
 0.2.0은 리팩터만 했고, 0.3.0은 최종 검증의 도달 불가 분기(`enforceConfirmedIdentities`)를 지웠다(#1364).
 
 1. **호스트 신원 병합** — 같은 `findingId`와 **`knownFindingGroups`**(이전 비교들에서 이미 같은
@@ -745,12 +749,13 @@ codex-security scans compare <before-scan-id> <after-scan-id>
 `"claude-subagent (Claude Code)"`로 적는다.
 
 **npm 0.2.0부터의 변경**: 상류와 같이 위협 모델은 `policy-draft.json`의 `threatModel`(markdown)에 담고
-`threatmodel.md`는 플러그인 finalizer(`--write-threat-model`)로 투영한다. 매니페스트는 threat_model 단계 직후에
+`threatmodel.md`는 플러그인 finalizer(`--write-threat-model`)로 투영한다. npm 0.15.0은 Python finalizer를 지웠으므로
+상류와 같이 `dist/artifact-export.js`의 `writeThreatModel`(같은 프로세스의 Node 헬퍼)로 투영하고, 그때 `--python`은 쓰지 않는다. 매니페스트는 threat_model 단계 직후에
 `status: "threat_model_ready"`로 먼저 쓰고, 마무리에서 `completed`로 바꾼다. 마무리 전에 정책이 바뀌면
 `threat_model_ready` 그대로 남는다. 투영에 실패하면 `threatModelPath: null`과 경고를 돌려준다. npm 0.1.32 이하
 finalizer에는 `--write-threat-model`이 없어 항상 이 경고가 난다.
 
-**전제**: npm 설치본(npm 0.1.27 이상, 권장 0.14.1) — Node 헬퍼와 `dist/`가 필요하다. 신뢰 Node도 필요하다.
+**전제**: npm 설치본(npm 0.1.27 이상, 권장 0.15.0) — Node 헬퍼와 `dist/`가 필요하다. 신뢰 Node도 필요하다.
 하나라도 없으면 초안을 만들지 않고 중단한다(3.2절 프로브 경고 줄로 미리 알 수 있다).
 
 > **비동등성 고지**: 상류 `policy`는 모델을 OS 수준 권한 프로필(읽기 경로 한정, Git 메타데이터 차단,
@@ -812,9 +817,9 @@ npm 0.5.1 이하에서는 이전 계약 그대로다(루브릭 없으면 상속,
 
 **준비 단계가 DB 사본을 쓰는 이유(npm 0.3.0부터).** 상류가 심각도 저장을 Python에서 Node로 옮기면서
 (`bf9a5bce9`, #1543) finding별 읽기 전용 조회 명령이 없어졌다. 상류 `begin`은 스캔 선택 행을 덮어쓰고 0.3.0부터는
-캐시 행을 스캔별 행으로 복사하는 쓰기다. 그래서 스킬은 상류 `scripts/snapshot_sqlite.py`로 DB 사본을 만들고, 그
+캐시 행을 스캔별 행으로 복사하는 쓰기다. 그래서 스킬은 상류 `scripts/snapshot_sqlite.py`(npm 0.15.0부터는 `launch_codex_security_mcp --helper snapshot-sqlite`)로 DB 사본을 만들고, 그
 사본에 상류 `SeverityStore`의 체크포인트 조회를 부른다. 재사용 규칙은 설치된 상류 버전의 것이 그대로 쓰인다.
-npm 0.2.0~0.14.1 모두 같은 스크립트로 동작한다(버전마다 그 버전의 계약으로). 사용자가 판정 단계에서 멈춰도 이전 분류는 그대로 남는다.
+npm 0.2.0~0.15.0 모두 같은 스크립트로 동작한다(버전마다 그 버전의 계약으로). 사용자가 판정 단계에서 멈춰도 이전 분류는 그대로 남는다.
 
 최종 보고는 finding마다 결정(`decision`)·레벨(`level`)·루브릭 라벨·재사용 여부를 표로 보여 준다.
 
@@ -827,8 +832,8 @@ npm 0.2.0~0.14.1 모두 같은 스크립트로 동작한다(버전마다 그 버
   or its inputs changed.`로 멈추므로 끝까지 다시 분류한다.
 - **확인**: `publish scan --dry-run`으로 Linear API 키 없이 게시 미리보기를 볼 수 있다(5.12절).
 
-**전제**: npm 설치본의 `dist/`(npm 0.1.26 이상, 권장 0.14.1), 신뢰 Node, 플러그인 Python 3.10+(DB 사본에 상류
-`snapshot_sqlite.py`를 쓴다).
+**전제**: npm 설치본의 `dist/`(npm 0.1.26 이상, 권장 0.15.0), 신뢰 Node, 플러그인 Python 3.10+(npm 0.14.1 이하는 DB 사본에 상류
+`snapshot_sqlite.py`를 쓴다. 0.15.0은 Node 헬퍼를 쓰지만 스킬의 다른 스크립트에 Python이 필요하다).
 
 > **비동등성 고지**: 상류는 finding마다 OS 샌드박스(읽기 전용, 네트워크 차단, 셸·MCP 비활성)의 Codex 모델을
 > 쓴다. 이 스킬은 Claude 서브에이전트가 판정하고, 도구 금지는 서브에이전트 유형이나 프롬프트 지시로
@@ -859,7 +864,7 @@ python3 "${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"/codex-security-scan/scripts
 | `fail --scan-id <id> --message <사유>` | 실패로 종결(사용자 명시 선택 시에만) |
 | `list-stale [--hours N]` / `close-stale --scan-id <id>` | 좀비 `running` 행 나열 / 명시적 정리 |
 
-등록된 스캔은 공식 CLI에서 함께 조회된다(Node 22+ 필요):
+등록된 스캔은 공식 CLI에서 함께 조회된다(Node 22.22.2+ 또는 24.15+ 필요):
 
 ```bash
 codex-security scans list
@@ -878,7 +883,7 @@ codex-security findings false-positive <occurrence-id> --reason "…"
 0.1.29 부록 2번, 0.1.32 부록). `export … --artifact threat-model`은 npm 0.2.0에서 같은 조건으로 실측했다(2026-10-14).
 
 호출은 전역 설치본이면 `codex-security <명령>`, 설치 없이 쓰려면 `npx @openai/codex-security <명령>`이다.
-공통 전제는 Node 22+와 플러그인 Python(3.10+, `PYTHON`으로 지정 가능)이다. 이 스킬들과 같은 이력을 쓰려면
+공통 전제는 Node 22.22.2+ 또는 24.15+와 플러그인 Python(3.10+, `PYTHON`으로 지정 가능)이다. 이 스킬들과 같은 이력을 쓰려면
 `CODEX_SECURITY_STATE_DIR`를 스킬과 같은 값으로 둔다(기본값이면 둘 다 `~/.codex/state/plugins/codex-security`).
 
 | 명령 | 용도 | 실측 결과 |
@@ -934,7 +939,7 @@ match 명령에 공통으로 받는다(상류 #1143·#1238·#1274). 모두 모�
   달라지는지는 확인하지 않았다.
 - `suggest-owners`가 CODEOWNERS를 먼저 본다(#1519).
 - hosted Standard scan 실행이 생겼다(#1559, 0.4.0).
-- `skills add`는 0.14.1에도 있다. 3.2절 충돌 경고가 그대로 적용된다.
+- `skills add`는 0.15.0에도 있다. 3.2절 충돌 경고가 그대로 적용된다.
 
 **npm 0.5.0 CLI 변경(이 스킬들이 감싸지 않음, 실측하지 않음)**:
 
@@ -991,6 +996,29 @@ patch 검증 프롬프트와 verify-fix 머리말은 `cli.ts`에서 `remediation
   바뀌지 않았다. 상태 DB 마이그레이션도 늘지 않았다.
 - 이 스킬들이 감싸지 않는 것(실측하지 않음): OpenGrep 리포트 import(#1872), Linux amd64용 로컬 Wolfi 컨테이너 빌드(#2053),
   hosted dedupe 계속 진행(#2090), deep 스캔 재개 수정(#2049).
+
+**npm 0.15.0 변경**(0.14.1 → 0.15.0, 상류 커밋 206개, 태그 `npm-v0.15.0` = `1ae4d37229`):
+
+- **Python 제거(#3713 breaking)**: 번들 CLI·SDK·플러그인이 Python을 쓰지 않는다. 워크벤치 CLI는 `scripts/workbench_db.mjs`(Node)이고, 봉인·검증·DB 사본은
+  `launch_codex_security_mcp --helper finalize-scan-contract|validate-scan-contract|snapshot-sqlite`다. 인자와 하위 명령은 같다. 부트스트랩이 새 키
+  `workbenchCli`·`scanFinalizer`·`contractValidator`로 사본에 있는 쪽을 알려 주고, 스킬은 그 값으로 명령을 고른다(0.14.1 이하에서는 계속 Python 스크립트).
+  **이 스킬들의 자체 스크립트(`bootstrap.py`·`workbench_glue.py`·`coverage_reconcile.py` 등)는 여전히 Python 3.10+가 필요하다.**
+- **워크벤치 실패 분류**: Node 워크벤치는 인프라 장애(손상 DB, `node:sqlite` 없음)도 rc=1 한 줄로 낸다. 글루는 Node 사본에서 SQLite·Node 런타임
+  오류 문구를 `infra`로 다시 분류한다. 부트스트랩은 신뢰 Node에 `node:sqlite`가 없거나 `mcp/helpers.mjs`가 없으면(빌드하지 않은 소스 체크아웃) `workbenchCli`를 불가로 낸다.
+- **sticky bit 검사**: 워크벤치 `register`와 Node 봉인기는 스캔 디렉터리의 `/`까지 모든 상위 디렉터리를 본다. 하나라도 sticky bit 없이 그룹·기타 쓰기 가능하면 거부한다.
+- **Node 요구 사항**: 상류 `engines`가 `^22.22.2 || ^24.15.0 || ^26.0.0`이 됐다(#3851, 0.14.1은 `^22.13.0 || ^24.0.0 || ^26.0.0`). `snapshot-sqlite`는 `node:sqlite` 백업을 쓴다(#3882).
+- **봉인 오류 문구**: Node finalizer의 오류 줄 형식이 바뀌었다(`<파일>:"<JSON 포인터>": schema validation failed (…)`, finding 계약 오류는 한 줄 요약 + zod JSON).
+  계약 위반은 그대로 exit 2다. 스캔 SKILL의 리페어 루프에 세 형식을 적었다. Node finalizer는 스캔 디렉터리의 상위 디렉터리가 sticky 없이 그룹·기타 쓰기 가능하면 거부한다.
+- **policy**: `threatmodel.md` 투영을 `dist/artifact-export.js`의 `writeThreatModel`로 한다(상류 `security-policy.js`와 같음). 투영 실패 경고 문구는
+  상류 헬퍼의 "Automatic threat model save failed: …"다(`repro-u8` P6e).
+- **classify-severity**: 읽기 전용 DB 사본을 `--helper snapshot-sqlite`로 만든다.
+- **scan-match**: `save-scan-comparison --help`의 `related` 문장이 "The related array is optional."로 바뀌었다. **이전 릴리즈(v0.14.1)의 scan-match 스킬은
+  npm 0.14.0~0.14.1 도움말 문장("…; related is optional.")을 알아보지 못해 `related` 쌍을 빼고 저장했다.** 이 릴리즈는 세 문장을 모두 알아본다(`repro-u5` U0a).
+- **취약점 체인(#2950)**: `core-scan.md` 9항과 diff `compact-phases.md`에 체인 구성 패스(`references/chain-findings.md`)가 생겼다. 스캔·diff·deep-lite 스킬이
+  파일이 있을 때 1회 수행한다. 상류 `final-report.md`의 인용 경고(없는 파일, 파일 끝을 넘는 줄 범위)는 이 스킬 번들에 적용되지 않으므로 스캔 SKILL이 봉인 전에 직접 확인한다.
+- 상태 DB 마이그레이션 76~81(3.4절). Python 시대 상태 디렉터리는 0.15.0이 그대로 연다(#4054).
+- 이 스킬들이 감싸지 않는 것(실측하지 않음): `fix-finding-multipass`(#3846·#4012, 옛 patch-multipass), HTML 결과 보고서 내보내기(#2647), HackerOne 보고서
+  내보내기(#2169), Standard 스캔 의존성 리뷰 선택(#3865), 스캔 중 검토된 finding 갱신 피드(#2671), 스캔·워커 지시 digest(`scan.producer.instructionDigests`).
 
 **npm 0.13.0~0.14.1 변경**(0.12.1 → 0.14.1, 상류 커밋 734개):
 
@@ -1130,15 +1158,15 @@ GitHub Dependabot 경보 import(#2096), 버전이 붙은 Wolfi 스캐너 컨테�
 | `complete` 실패: `scan.target.targetId: must match the workbench target` | `contract` 결과(좌표 필드)를 draft에 반영하지 않았다. `complete-scan`은 binding을 주입하지 않고 검증만 한다 |
 | `complete` 실패: `Working-tree contents changed … Start a new scan.` | 스캔 중 저장소가 변경됨(하드 게이트 사본). 6절의 3선택지 분기를 따른다. 스캔 행은 `running`으로 남으므로 자동 종결하지 않는다 |
 | `complete`는 성공했는데 `warnings`가 있다 | 경고 사본(3.4절). 결과는 등록 시점 스냅샷 기준이다. 정확한 결과가 필요하면 정리된 워킹트리에서 재스캔 |
-| `finalize_scan_contract.py` exit 2 | stderr 마지막 오류 줄(`<필드 경로>: <기대 형식>`)을 읽고 해당 draft만 수정해 최대 3회 재시도. 초과 시 draft와 오류 원문을 보존하고 중단한다 |
+| `finalize_scan_contract.py` exit 2(npm 0.15.0은 `--helper finalize-scan-contract` exit 2, 오류 문구 형식이 다르다 — 스캔 SKILL 리페어 루프) | stderr 마지막 오류 줄(`<필드 경로>: <기대 형식>`)을 읽고 해당 draft만 수정해 최대 3회 재시도. 초과 시 draft와 오류 원문을 보존하고 중단한다 |
 | shallow clone에서 base 해석 실패 | `git fetch --unshallow` 또는 필요한 base만 fetch |
 | `rg: command not found` (저장소 전체 스캔·deep-lite) | 0단계에서 중단된다. `ripgrep`을 설치하거나 Claude Code 세션에서 실행한다(내장 ripgrep을 심링크로 노출). `git ls-files` 폴백은 상류와 다른 인벤토리를 만들어 채택하지 않는다 |
 | `running` 상태 좀비 행 | `list-stale --hours N`으로 나열 후 `close-stale --scan-id <id>`로 **명시적으로만** 정리 |
-| `codex-security: command not found` | 공식 CLI 조회 명령에만 필요하다. `npm install -g @openai/codex-security`(Node 22+) 또는 `npx @openai/codex-security …` |
+| `codex-security: command not found` | 공식 CLI 조회 명령에만 필요하다. `npm install -g @openai/codex-security`(Node 22.22.2+ 또는 24.15+) 또는 `npx @openai/codex-security …` |
 | `--check`가 "상류 'codex-security skills add' 가 이 스킬을 덮어썼습니다"를 보고한다 | 상류 CLI의 `skills add`가 같은 이름의 스킬을 지우고 CLI 안내 스킬로 바꿨다(3.2절). `bash skills/install.sh --force`(복사본이면 `--copy --force`)로 다시 설치하고, `skills add`를 다시 실행하지 않는다 |
-| 플러그인 버전 경고 | `pluginVersion`이 매핑 기준(매니페스트 0.1.95)과 다름 → 워크플로 지시가 바뀌었을 수 있으니 8절 재검증을 수행. 버전이 같아도 동작이 다를 수 있으므로 3.4절 프로브를 함께 본다. npm 0.1.26~0.14.1은 모두 매니페스트 0.1.95라 이 경고가 뜨지 않는다 — npm 버전은 부트스트랩 `npmVersion`(`--check`의 `버전` 줄)으로 확인한다. `npmVersion`이 0.9.1이 아니면 스킬이 같은 경고를 낸다. npm 0.1.26에는 SECURITY.md Node 헬퍼가 없어 정책 해결을 건너뛴다. 검증된 조합인 npm 0.9.1을 설치한다(상태 디렉터리 백업 후, 3.4절) |
-| 스캔이 0단계에서 "후보 정규화 불가"로 멈춘다 | 부트스트랩 `candidateNormalizer.available: false`. npm 0.2.0 이후 상류 소스 체크아웃이면 Python 정규화 스크립트도 빌드된 Node 헬퍼도 없다 → npm 0.14.1 설치본을 쓴다. 설치본인데 멈추면 `reason`의 헬퍼 사유("Node 없음"·"신뢰 게이트 거부")를 아래 행처럼 해결한다 |
-| 스캔이 "SECURITY.md 정책 해결을 건너뜀"을 고지한다 | 부트스트랩 `securityMdHelper.available: false`. `reason`이 "헬퍼 파일 없음"이면 상류 소스 체크아웃이거나 npm 0.1.26 이하다 → npm 0.14.1 설치본을 쓴다. "Node 없음"·"신뢰 게이트 거부"면 대상 저장소 밖의 Node를 PATH에 두거나 `CODEX_MCP_NODE_PATH=<절대 경로>`로 지정한다 |
+| 플러그인 버전 경고 | `pluginVersion`이 매핑 기준(매니페스트 0.1.95)과 다름 → 워크플로 지시가 바뀌었을 수 있으니 8절 재검증을 수행. 버전이 같아도 동작이 다를 수 있으므로 3.4절 프로브를 함께 본다. npm 0.1.26~0.15.0은 모두 매니페스트 0.1.95라 이 경고가 뜨지 않는다 — npm 버전은 부트스트랩 `npmVersion`(`--check`의 `버전` 줄)으로 확인한다. `npmVersion`이 0.15.0이 아니면 스킬이 같은 경고를 낸다. npm 0.1.26에는 SECURITY.md Node 헬퍼가 없어 정책 해결을 건너뛴다. 검증된 조합인 npm 0.15.0을 설치한다(상태 디렉터리 백업 후, 3.4절) |
+| 스캔이 0단계에서 "후보 정규화 불가"로 멈춘다 | 부트스트랩 `candidateNormalizer.available: false`. npm 0.2.0 이후 상류 소스 체크아웃이면 Python 정규화 스크립트도 빌드된 Node 헬퍼도 없다 → npm 0.15.0 설치본을 쓴다. 설치본인데 멈추면 `reason`의 헬퍼 사유("Node 없음"·"신뢰 게이트 거부")를 아래 행처럼 해결한다 |
+| 스캔이 "SECURITY.md 정책 해결을 건너뜀"을 고지한다 | 부트스트랩 `securityMdHelper.available: false`. `reason`이 "헬퍼 파일 없음"이면 상류 소스 체크아웃이거나 npm 0.1.26 이하다 → npm 0.15.0 설치본을 쓴다. "Node 없음"·"신뢰 게이트 거부"면 대상 저장소 밖의 Node를 PATH에 두거나 `CODEX_MCP_NODE_PATH=<절대 경로>`로 지정한다 |
 | `codex-security-policy`·`-classify-severity`가 시작 직후 중단한다 | 부트스트랩의 `securityMdHelper`·`sdk.dist`·`node` 중 하나가 없다(3.3절 표). `--check`의 "사용 불가" 경고 줄이 사유를 알려 준다. 대개 npm 설치본(`npm install -g @openai/codex-security`)으로 해결된다 |
 | 두 스킬에서 `ERR_MODULE_NOT_FOUND` | `codex-security-scan` 스킬(공용 관문 `workflow_digest.mjs`)이 같은 스킬 루트에 없거나 버전이 다르다. 9종을 같은 버전으로 다시 설치한다 |
 | 스캔이 0단계에서 인벤토리 도우미 불가로 멈춘다 | 부트스트랩 `inScopeInventory`(diff 스캔은 `diffRankInput`도)가 `available: false`다. npm 0.7.0부터 인벤토리는 Node 헬퍼라서 Node나 빌드된 `mcp/`가 없으면 쓸 수 없다(상류 소스 체크아웃 등). `reason`을 보고 npm 설치본과 신뢰 Node를 갖춘다 |
@@ -1161,7 +1189,7 @@ bash docs/verification/scripts/repro-u4.sh
 # 워크벤치 계약 (register → seal → 게이트 → complete)
 bash docs/verification/scripts/repro-u3.sh
 
-# 매칭 검증기 계약: 상류 0.1.29~0.14.1 호스트 조정 재현(catalogue → finalize → measure),
+# 매칭 검증기 계약: 상류 0.1.29~0.15.0 호스트 조정 재현(catalogue → finalize → measure),
 # 상류 테스트 이식 픽스처 453건 대조(블록 R), 가짜 codex 로 돌린 상류 dist 결과와 대조(블록 S)
 bash docs/verification/scripts/repro-u5-match-validator.sh
 

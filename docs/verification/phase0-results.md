@@ -1919,3 +1919,39 @@ FAIL·SKIP·NOTE 0이다. u7의 I17s·I17t와 u8의 P8f·P8g는 버전마다 기
 처음 `prepare`는 상태 디렉터리 권한이 775여서 `Scan output parent must not be group- or world-writable without the sticky bit`로 거부됐다. 권한을 755로 줄이자 통과했다. scan·diff-scan 등 나머지 스킬의 스모크는 하지 않았다. 바뀐 결정론 경로(변경·경로 범위 밖 finding 거부)는 `repro-u7` I17s·I17t가 워크벤치 `complete`까지 실행으로 확인한다.
 
 실행 환경 메모: workbench는(npm 0.1.5부터, 상류 #118, 버전과 무관) 스캔 디렉터리의 상위 경로 중에 sticky bit 없이 그룹·전체 쓰기가 가능한 디렉터리가 있으면 거부한다. 그래서 테스트할 때는 `TMPDIR`을 권한 700인 디렉터리로 지정했다.
+
+## 부록 — npm 0.15.0(매니페스트 0.1.95) 재실측 (2026-12-21)
+
+기준선을 npm 0.14.1에서 상류 태그 `npm-v0.15.0`(커밋 `1ae4d37229`)으로 올리면서 재실측한 결과다. 상세는 `docs/plans/2026-12-21-1000-chore-codex-security-0150-alignment.md`다. 네 버전 모두 npm 게시본을 격리 설치했다.
+
+수정 전 스킬(v0.14.1)은 0.15.0에서 `repro-u4` FAIL 28, `repro-u8` FAIL 93, `repro-u3` 실패, `repro-u7` SKIP 16이었다. 원인은 상류가 Python 스크립트를 지운 것이다(#3713). `repro-u1`·`repro-u5`는 통과했지만, `repro-u1` H14a-7은 부트스트랩과 시험이 함께 틀려서 통과한 것이었다.
+
+수정 후 결과다.
+
+| 스크립트 | npm 0.15.0 | npm 0.14.1 | npm 0.13.0 | npm 0.10.1 |
+| --- | --- | --- | --- | --- |
+| `repro-u4.sh` | exit 0, OK 96 | exit 0, OK 95 | 같음(95) | exit 0, OK 90 |
+| `repro-u1-search-command.sh` | exit 0, OK 99 | exit 0, OK 97 | 같음(97) | 같음(97) |
+| `repro-u7-coverage-recovery.sh` | exit 0, OK 82 | 같음 | 같음 | 같음 |
+| `repro-u5-match-validator.sh` | exit 0, OK 716 | 같음 | 같음 | 같음 |
+| `repro-u8-policy-severity.sh` | exit 0, OK 350 | 같음 | 같음 | exit 0, OK 343 |
+| `repro-u3.sh` 요약 | S5 0, S6 0, S9 1, S9b 0 | 같음 | 같음 | 같음 |
+
+FAIL·SKIP·NOTE 0이다. 수치 차이는 버전별로만 도는 검사 때문이다(u4는 0.15.0의 Node 봉인기 검사, u1은 H14a-10·11이 Node 사본에서만 돈다).
+
+### 종단간 스모크 테스트 (npm 0.15.0)
+
+실제 부트스트랩 출력과 스킬 명령 줄을 고치지 않고 썼다. 상태 디렉터리는 격리했다(실제 `~/.codex/state`는 열지 않았다).
+
+| 흐름 | 결과 |
+| --- | --- |
+| 표준 스캔(픽스처 저장소, 서브에이전트가 스캔 SKILL을 따름) | 부트스트랩 `workbenchCli=node`, `scanFinalizer`·`contractValidator=node-helper`. register·봉인·검증·complete rc 0, `report.md`·`exports/results.sarif`·`threatmodel.md` 생성, `list-findings`가 finding을 돌려줌. SKILL 명령 줄 수정 0건 |
+| 인용 경고 | 18줄 파일에 `endLine` 40을 넣고 먼저 봉인하면 `scan.warnings`가 없다. 봉인하지 않은 draft를 `complete`에 넘기면 `"src/download.js" cites line 40 but the file has 18 lines.`가 기록된다(상류 `findingSourceWarnings()`가 봉인된 번들을 건너뜀) |
+| 경로 범위 스캔(`src`) | 범위 밖 location만 가진 finding은 봉인 뒤 `complete`가 거부했다. 봉인 번들은 고칠 수 없어(`sealed artifact changed or is missing`, exit 2) `fail` 후 새 스캔으로 통과 |
+| diff 스캔(refs, working tree) | 인벤토리·정규화·봉인·검증·complete 모두 rc 0 |
+| deep-lite 정규화 | raw 파일 2개를 한 번에 정규화(3행 → 2행), 봉인·complete rc 0 |
+| scan-match `related` 저장 | 0.15.0은 "The related array is optional.", 0.14.1은 "related is optional"로 프로브 일치. `related` 쌍을 저장하고 `compare-scans`로 다시 읽었다(`scan_comparisons.result_json`) |
+| 상태 DB 이전 | 0.14.1 Python 워크벤치로 만든 상태(완료 스캔·finding)를 0.15.0이 열었다. 마이그레이션 75 → 81 |
+| 손상 DB | glue `check-running`이 `failureKind: infra`로 분류(수정 전에는 gate) |
+
+실행 환경 메모: 상태 디렉터리를 sticky bit 없는 775 디렉터리 아래에 두면 워크벤치 `register`가 거부했다. 검사는 `/`까지 모든 상위 디렉터리를 본다. 그래서 시험은 `TMPDIR`과 상태 디렉터리를 권한 700 경로 아래에 두었다.

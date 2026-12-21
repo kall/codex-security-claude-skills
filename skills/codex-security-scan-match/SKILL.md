@@ -12,7 +12,7 @@ description: >-
 공식 CLI의 `scans match`는 SDK가 유일하게 Codex 스레드를 직접 여는 지점이라 OpenAI 인증 없이는
 막혀 있다. 이 스킬은 매칭 판정을 **도구를 제한한 격리 서브에이전트**가 수행하게 해 그 공백을 메운다.
 매칭 계약의 정본은 상류 `sdk/typescript/src/scan-comparison.ts`와 `finding-catalogue.ts`다.
-기준 실측 버전은 **npm 0.14.1(매니페스트 0.1.95)**다.
+기준 실측 버전은 **npm 0.15.0(매니페스트 0.1.95)**다.
 
 **판정 규칙은 이 문서가 직접 서술하고, 검증·조정 규칙은 `scripts/validate_matches.py`가 소유한다
 (P5-KTD4).** 다른 스킬처럼 상류 문서를 런타임에 읽는 방식은 이 항목에서 쓸 수 없다 — 판정 문장은
@@ -37,11 +37,16 @@ compare-scans matchingInputs
 
 ## 0단계 — 부트스트랩과 매칭 입력
 
-1. `bootstrap.py --target-repo <저장소 루트> --no-scan-dir`로 pluginRoot·python을 얻는다.
+1. `bootstrap.py --target-repo <저장소 루트> --no-scan-dir`로 pluginRoot·python·node·`workbenchCli`를 얻는다.
+   아래 `<workbench>`는 `workbenchCli.kind`가 `python`이면 `<python> -I -B <plugin_dir>/scripts/workbench_db.py`,
+   `node`면 `env -u NODE_OPTIONS -u NODE_PATH -u NODE_EXTRA_CA_CERTS -u NODE_REPL_EXTERNAL_MODULE <node> <plugin_dir>/scripts/workbench_db.mjs`다
+   (npm 0.15.0, 상류 #3713이 Python 스크립트를 지움. 서브커맨드·인자는 같다, 실측). `<python>`·`<node>`·`<plugin_dir>`는 부트스트랩
+   `shellQuoted`의 `pythonPath`·`nodePath`·`pluginRoot` 값이다. Node에는 Python `-I`에 해당하는 옵션이 없으므로 호출 셸의 `NODE_` 변수를 지운다
+   (`workbench_glue.py`는 `NODE_`로 시작하는 변수를 모두 지운다). `available`이 `false`이면 `workbenchCli.reason`을 전하고 중단한다.
 2. 완료(sealed) 스캔 2개의 ID(before/after)를 해석한다. unsealed 스캔이면 워크벤치 오류를 한국어로 안내.
 3. 매칭 입력을 얻어 **파일로 저장**한다(이후 단계는 모두 이 파일을 쓴다):
    ```bash
-   <python> -I -B <plugin_dir>/scripts/workbench_db.py compare-scans --before-scan-id <B> --after-scan-id <A> --include-matching-inputs > <작업 dir>/compare.json
+   <workbench> compare-scans --before-scan-id <B> --after-scan-id <A> --include-matching-inputs > <작업 dir>/compare.json
    ```
    검증기는 `compare.json` 전체(`{"matchingInputs": {...}, ...}`)와 `matchingInputs` 객체만 담은
    파일을 모두 받는다.
@@ -182,6 +187,9 @@ control or fix is unclear." 상류는 `compare-scans` 입력에 `crossModeOccurr
 #3218, 늦게 끝난 배치가 새 매칭을 덮지 않게 #3308) 판정 지시 문장은 같다(dist 문자열 대조). 사라진 문자열은 오류 문구 "invalid related pair"·
 "invalid uncertain pair" 둘이고 이 스킬은 그 문구를 쓰지 않는다. `finding-catalogue.ts`는 준비된 경로·finding 재사용(#2977)만 바꿨다.
 카탈로그 JSON과 조정 결과는 `repro-u5`가 0.14.1에서 714건 모두 통과했다.
+`npm-v0.15.0`(`1ae4d37229`)은 카탈로그만 보는 비교(`compareCatalogue`)에 한 턴 판정 문장과 `related` 안내 문장을 더했다. 이 스킬이
+따르는 기본 페이지 비교 프롬프트는 같다. Python 워크벤치가 Node(`workbench_db.mjs`)로 바뀌었고 `save-scan-comparison --help`
+문구도 바뀌었다(아래 「저장 전 능력 프로브」). `repro-u5`는 0.15.0에서 716건 모두 통과했다.
 0.2.0~0.4.0 구간의 변경은 읽기 전용 스레드 구성(권한 프로필·요청 메타데이터·zod 표기),
 `validateComparison`의 도달 불가 분기 삭제(`2b759675b`, 4단계 5번), 저장 프로토콜 고정(`1d54bd702`, 아래
 「저장 전 능력 프로브」)이다. 판정 문장·카탈로그 JSON·조정 결과는 같다. TypeScript 소스는 npm 번들에 없지만, 같은 문자열이
@@ -427,11 +435,17 @@ R13의 깨끗한 중단 대신 **잘린 호출**이 되므로, 추정이 틀린�
 ## 저장 전 능력 프로브 — `related` 지원 여부 (P5-R12)
 
 ```bash
-<python> -I -B <plugin_dir>/scripts/workbench_db.py save-scan-comparison --help
+<workbench> save-scan-comparison --help
 ```
 
-출력의 **공백을 하나로 정규화**한 뒤 `Comparison payload supports related findings.` 포함 여부로
-판정한다(상류 SDK 0.2.0 `runtime.ts`와 동일한 프로브. 이 문장은 npm 0.1.29·0.1.32·0.2.0·0.4.0 도움말에도 실재함을 실측 확인했다).
+출력의 **공백을 하나로 정규화**한 뒤 다음 중 하나가 들어 있는지로 판정한다(`repro-u5` U0a가 실제 도움말로 고정한다).
+- `Comparison payload supports related findings.` — npm 0.13.0 이하
+- `related is optional` — npm 0.14.0~0.14.1 Python 도움말(`…; related is optional.`, 상류 `2a5b2f75e2` #3027)
+- `related array is optional` — npm 0.15.0 Node 도움말(`The related array is optional.`)
+
+**v0.14.1 스킬의 결함(이번에 고침)**: 첫 문장만 봤기 때문에 npm 0.14.0~0.14.1에서 프로브가 "미지원"으로 판정됐다. 그래서
+`related` 쌍을 빼고 저장했다(`droppedRelatedCount`로 건수는 보고했다). 첫 문장은 상류 SDK 0.2.0 `runtime.ts`의 프로브와 같다
+(이 문장은 npm 0.1.29·0.1.32·0.2.0·0.4.0 도움말에도 실재함을 실측 확인했다).
 상류 0.4.0은 `1d54bd702`(#1548 "remove legacy message and plugin compatibility")에서 이 프로브를 지우고
 현재 프로토콜(`--matches-json-stdin` + `related`)을 그대로 요구한다. 번들 플러그인이 0.4.0이면 프로브는
 항상 "포함"이므로 결과가 같다. 이 스킬은 `CODEX_SECURITY_PLUGIN_ROOT`로 지정한 옛 플러그인 사본에서
@@ -447,7 +461,7 @@ R13의 깨끗한 중단 대신 **잘린 호출**이 되므로, 추정이 틀린�
 `--matches-json`은 **JSON 문자열**을 받는 인자라 파일 경로를 주면 거부된다. 파일은 stdin으로 넘긴다:
 
 ```bash
-<python> -I -B <plugin_dir>/scripts/workbench_db.py save-scan-comparison --before-scan-id <B> --after-scan-id <A> --matches-json-stdin < <작업 dir>/payload.json
+<workbench> save-scan-comparison --before-scan-id <B> --after-scan-id <A> --matches-json-stdin < <작업 dir>/payload.json
 ```
 저장 후 `npx codex-security scans compare <B> <A>`(또는 워크벤치 조회)로 해결/신규/이월 파인딩이
 렌더링됨을 안내한다.
