@@ -308,7 +308,13 @@ db = plugin_root / "scripts" / "workbench_db.py"
 try:
     hard_gate = "def require_unchanged_target" in db.read_text(errors="replace")
 except OSError:
-    print("  게이트    : 판별 불가(workbench_db.py 를 읽을 수 없음)")
+    if (plugin_root / "scripts" / "workbench_db.mjs").is_file():
+        # npm 0.15.0+ Node 워크벤치. 하드 게이트는 상류 #78 에서 지워졌고, 0.15.0 도
+        # 워킹트리가 바뀌어도 종결은 성공한다(repro-u3 S5 exit 0 실측).
+        print("  게이트    : 경고 사본(Node 워크벤치) — 변경돼도 종결은 성공하고 경고만 남습니다"
+              "(결과는 등록 시점 스냅샷 기준)")
+    else:
+        print("  게이트    : 판별 불가(workbench_db.py 를 읽을 수 없음)")
 else:
     if hard_gate:
         print("  게이트    : 하드 실패 사본 — 스캔 중 저장소가 변경되면 이력 종결이 실패합니다")

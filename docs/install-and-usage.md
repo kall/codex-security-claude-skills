@@ -312,13 +312,14 @@ Node 헬퍼가 생기므로 이 비교를 하지 않았다. npm 0.15.0 배포본
 과거(플러그인 0.1.14)에는 **같은 매니페스트 버전에서도 사본에 따라 처리가 달랐으므로**(하드 실패
 vs 경고), 오래된 사본을 쓰거나 상류가 다시 바꿀 수 있다는 전제로 아래 프로브를 유지한다.
 하드 게이트(`require_unchanged_target`)는 상류 `7cb6e0b763`(#78)에서 지워졌다. npm 0.10.1~0.15.0 사본에는 이 함수가 없다(실측).
-그래서 최근 Python 사본은 "경고 사본"을 출력한다. npm 0.15.0은 `workbench_db.py`가 없으므로 "판별 불가"를 출력한다.
+그래서 최근 Python 사본은 "경고 사본"을 출력한다. npm 0.15.0은 `workbench_db.py`가 없다. 그 사본도 워킹트리가 바뀌어도 종결이 성공하므로(`repro-u3` S5 exit 0)
+"경고 사본(Node 워크벤치)"을 출력한다. `install.sh --check`도 같다.
 
 ```bash
 PLUGIN=$(python3 "${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"/codex-security-scan/scripts/bootstrap.py \
   --target-repo /path/to/target-repo --no-scan-dir | python3 -c 'import json,sys;print(json.load(sys.stdin)["pluginRoot"])')
 
-[ -f "$PLUGIN/scripts/workbench_db.py" ] || echo "판별 불가: Node 워크벤치 사본(npm 0.15.0+, workbench_db.mjs)"
+[ -f "$PLUGIN/scripts/workbench_db.py" ] || echo "경고 사본(Node 워크벤치, npm 0.15.0+ — repro-u3 S5 실측)"
 [ -f "$PLUGIN/scripts/workbench_db.py" ] && grep -q "def require_unchanged_target" "$PLUGIN/scripts/workbench_db.py" \
   && echo "하드 게이트 사본: 스캔 중 저장소가 변경되면 이력 종결(complete)이 실패한다" \
   || { [ -f "$PLUGIN/scripts/workbench_db.py" ] && echo "경고 사본: 변경돼도 종결은 성공하고 경고만 남는다(결과는 등록 시점 스냅샷 기준)"; }
