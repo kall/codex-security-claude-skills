@@ -13,7 +13,7 @@ description: >-
 결박되어 있어 동등 재현이 불가능하다. 이 스킬은 **정직한 축소판**이다 — 동등하지 않음을 이름·고지·
 요약에 명시한다(KTD3).
 
-**기준: npm 0.15.0(태그 `npm-v0.15.0`).** npm 0.2.0~0.14.1 설치본에서도 같은 절차로 동작한다(아래
+**기준: npm 0.16.0(태그 `npm-v0.16.0`).** npm 0.2.0~0.15.0 설치본에서도 같은 절차로 동작한다(아래
 「인벤토리」의 버전 메모, 실측: `docs/verification/phase4-deep-lite-pipeline.md`).
 
 **상류 저장 정책(`references/artifact-storage.md`)은 적용하지 않는다(P6-KTD8).** 근거와 범위는 Phase 1
@@ -120,6 +120,8 @@ Agent 도구에는 도구 허용 목록 인자가 없고, 내장 유형(Explore 
 - 워커 프롬프트에는 Phase 1 2단계 2번의 점검 항목을 함께 준다. npm 0.10.0부터는 `<plugin_dir>/references/baseline-auditor.md`·
   `references/focused-investigator.md`의 점검 항목과 추적 방법이 여기에 들어간다(상류도 워커에게 이 브리프를 가리킨다).
   두 파일의 워커 반환 JSON 형식은 쓰지 않고 위 raw 후보 행 형식을 쓴다. 파일이 없으면(0.9.1 이하) `core-scan.md`의 같은 절을 준다.
+  npm 0.16.0부터 baseline 브리프는 자격증명 기준을 "제공된 source-disclosure 안내"로 넘긴다. 그래서 `core-scan.md`의
+  `## Secrets Exposed In Source` 절 원문도 모든 워커 프롬프트에 함께 준다(상류 `adb7c65fee` #2278, core-scan이 이렇게 지시한다).
 - **패스 1**: 인벤토리를 샤드로 나눠 워커에 배정한다. raw 후보는 `<disc>/raw/pass1-agent-*.jsonl`에 쓴다.
 - **패스 2**: 같은 인벤토리를 **다른 샤드 구성**으로 다시 나눠 새 워커에 배정한다. 패스 1의 후보·판단을
   워커에 주지 않는다(독립 리뷰 — 공식 deep의 "독립 표준 스캔 반복"을 2회로 줄인 형태). raw 후보는

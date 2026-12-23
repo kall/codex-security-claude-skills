@@ -1146,6 +1146,11 @@ if n.get("source") != "trusted-path":
     problems.append(f"node.source 가 trusted-path 가 아닙니다: {n.get('source')!r}")
 if h.get("reason") is not None:
     problems.append(f"가용인데 reason 이 있습니다: {h.get('reason')!r}")
+# npm 0.16.0 (#2278): base 커밋 정책 해결 지원 여부는 security-guidance.md 문구로 판별한다.
+guidance = pathlib.Path(plugin, "references", "security-guidance.md")
+want_rev = guidance.is_file() and "--revision <full-base-commit-id>" in guidance.read_text(encoding="utf-8", errors="replace")
+if h.get("revisionArg") is not want_rev:
+    problems.append(f"revisionArg 가 문서 판별과 다릅니다: {h.get('revisionArg')!r} != {want_rev!r}")
 for key, raw in (("nodePath", n.get("path")), ("securityMdLauncher", h.get("launcher"))):
     if key not in q:
         problems.append(f"shellQuoted.{key} 가 없습니다")
@@ -1212,7 +1217,7 @@ else
   bad "H14a-4: threatModelMarkdown=$H14A4_GOT, 스키마 기대=$H14A4_WANT"
 fi
 
-# H14a-5. npm 패키지 version(npmVersion). 매니페스트 버전은 npm 0.1.26~0.15.0 이 모두 0.1.95 라서
+# H14a-5. npm 패키지 version(npmVersion). 매니페스트 버전은 npm 0.1.26~0.16.0 이 모두 0.1.95 라서
 #         사람이 읽는 구분 축은 이 값뿐이다. 기대값은 package.json 을 직접 읽어 정한다.
 H14A5_WANT="$(PY - "$PLUGIN" <<'EOF'
 import json, pathlib, sys
@@ -1482,7 +1487,7 @@ fi
 # H14e. 신뢰 Node 가 하나도 없으면 가용성 거짓·"Node 없음", 부트스트랩은 ok:true.
 nboot "$RUN/h14e.json" "$EMPTY_BIN"
 expect_exit 0 "$?" "H14e Node 없는 환경에서 부트스트랩 성공"
-H14E="$(jget "$RUN/h14e.json" 'd.get("ok") is True and d.get("node") is None and (d.get("securityMdHelper") or {}).get("available") is False and str((d.get("securityMdHelper") or {}).get("reason") or "").startswith("Node 없음") and (d.get("shellQuoted") or {}).get("nodePath", "<키 없음>") is None')"
+H14E="$(jget "$RUN/h14e.json" 'd.get("ok") is True and d.get("node") is None and (d.get("securityMdHelper") or {}).get("available") is False and (d.get("securityMdHelper") or {}).get("revisionArg") is False and str((d.get("securityMdHelper") or {}).get("reason") or "").startswith("Node 없음") and (d.get("shellQuoted") or {}).get("nodePath", "<키 없음>") is None')"
 if [ "$H14E" = "True" ]; then
   ok "H14e: ok:true·불가·사유 'Node 없음'·shellQuoted.nodePath=null"
 else
@@ -1640,6 +1645,76 @@ if [ "$H10_STAGE" = "trustedPathEnv" ]; then
   ok "H10b: stage=trustedPathEnv"
 else
   bad "H10b: stage=$H10_STAGE (trustedPathEnv 기대)"
+fi
+
+# H14i. diff 스캔의 base 커밋 정책 해결(npm 0.16.0, 상류 adb7c65fee #2278). 부트스트랩
+#       securityMdHelper.revisionArg 가 참이면 헬퍼에 `--revision <전체 커밋 ID>` 를 준다(diff-scan SKILL 0단계 3번).
+#       기대: base 트리 정책을 읽는다(head 에서 바뀐 루트·지워진 app/SECURITY.md 포함), `--list` 도 같은 base 를 쓴다,
+#       짧은 ref 는 exit 2. `--list` 는 `--scope` 와 함께 쓸 수 없다(헬퍼 오류, 실측). revisionArg 가 거짓(npm 0.15.x 이하)이면 이 시험은 건너뛴다.
+REVR="$RUN/rev-target"
+mkdir -p "$REVR/app"
+git -C "$REVR" init -q
+printf '# Root policy\nBASE-ROOT-MARK\n' >"$REVR/SECURITY.md"
+printf '# App policy\nBASE-APP-MARK\n' >"$REVR/app/SECURITY.md"
+printf 'x\n' >"$REVR/app/main.txt"
+git -C "$REVR" add -A && git -C "$REVR" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm base
+REV_BASE="$(git -C "$REVR" rev-parse HEAD)"
+printf '# Root policy\nHEAD-ROOT-MARK\n' >"$REVR/SECURITY.md"
+git -C "$REVR" rm -q app/SECURITY.md
+git -C "$REVR" add -A && git -C "$REVR" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm head
+NBOOT_TARGET="$REVR" nboot "$RUN/h14i.json" "$NODE_DIR:$EMPTY_BIN"
+expect_exit 0 "$?" "H14i base 정책 저장소로 부트스트랩"
+H14I_REV="$(jget "$RUN/h14i.json" '(d.get("securityMdHelper") or {}).get("revisionArg")')"
+# npm 0.16.0 이상이면 판별이 참이어야 한다(문서 문구가 바뀌어 판별이 깨지면 여기서 잡힌다).
+H14I_NEW="$(jget "$RUN/h14i.json" 'tuple(int(x) for x in str(d.get("npmVersion") or "0.0.0").split("-")[0].split(".")[:3]) >= (0, 16, 0)')"
+if [ "$H14I_NEW" = "True" ] && [ "$H14I_REV" != "True" ]; then
+  bad "H14i: npm $(jget "$RUN/h14i.json" 'd.get("npmVersion")') 인데 revisionArg=$H14I_REV — security-guidance.md 판별 문구를 다시 확인"
+elif [ "$H14I_REV" != "True" ]; then
+  if [ "$H14I_REV" = "False" ]; then
+    ok "H14i: revisionArg=False — 헬퍼가 --revision 을 받지 않는 버전(npm 0.15.x 이하), 스킬은 워킹트리 정책을 쓴다"
+  else
+    bad "H14i: revisionArg 값이 불리언이 아님: $H14I_REV"
+  fi
+else
+  H14I_TCE="$(jget "$RUN/h14i.json" 'd.get("trustedChildEnvShell") or ""')"
+  H14I_NODE="$(jget "$RUN/h14i.json" '(d.get("shellQuoted") or {}).get("nodePath") or ""')"
+  H14I_LAUNCHER="$(jget "$RUN/h14i.json" '(d.get("shellQuoted") or {}).get("securityMdLauncher") or ""')"
+  H14I_REPO="$(jget "$RUN/h14i.json" '(d.get("shellQuoted") or {}).get("repoRoot") or ""')"
+  H14I_CMD="env -i $H14I_TCE CODEX_MCP_NODE_PATH=$H14I_NODE $H14I_LAUNCHER --helper resolve-security-md --repo $H14I_REPO"
+  bash -c "$H14I_CMD --revision $REV_BASE --scope $H14I_REPO/app --out -" >"$RUN/h14i.out" 2>"$RUN/h14i.err"
+  H14I_RC=$?
+  if [ "$H14I_RC" = "0" ] && grep -q 'BASE-ROOT-MARK' "$RUN/h14i.out" && grep -q 'BASE-APP-MARK' "$RUN/h14i.out" \
+     && ! grep -q 'HEAD-ROOT-MARK' "$RUN/h14i.out"; then
+    ok "H14i-1: --revision <base> 가 base 트리의 루트·지워진 하위 정책을 읽음"
+  else
+    bad "H14i-1: exit $H14I_RC — $(head -c 300 "$RUN/h14i.out") $(head -c 300 "$RUN/h14i.err")"
+  fi
+  bash -c "$H14I_CMD --scope $H14I_REPO/app --out -" >"$RUN/h14i-wt.out" 2>"$RUN/h14i-wt.err"
+  if [ "$?" = "0" ] && grep -q 'HEAD-ROOT-MARK' "$RUN/h14i-wt.out" && ! grep -q 'BASE-APP-MARK' "$RUN/h14i-wt.out"; then
+    ok "H14i-2: --revision 없이는 워킹트리 정책을 읽음(대조군)"
+  else
+    bad "H14i-2: 워킹트리 해결 결과가 기대와 다름 — $(head -c 300 "$RUN/h14i-wt.out")"
+  fi
+  bash -c "$H14I_CMD --revision $REV_BASE --list --out -" >"$RUN/h14i-list.out" 2>"$RUN/h14i-list.err"
+  if [ "$?" = "0" ] && grep -q '"app/SECURITY.md"' "$RUN/h14i-list.out" && grep -q '"SECURITY.md"' "$RUN/h14i-list.out"; then
+    ok "H14i-3: --revision <base> --list 가 base 정책 두 개를 나열"
+  else
+    bad "H14i-3: --list 결과 — $(head -c 300 "$RUN/h14i-list.out") $(head -c 300 "$RUN/h14i-list.err")"
+  fi
+  # 헬퍼는 스코프까지의 조상 정책만 잇는다. 루트 스코프 한 번으로는 하위 정책이 빠지므로 diff-scan 은 경로별로 해결한다.
+  bash -c "$H14I_CMD --revision $REV_BASE --scope $H14I_REPO --out -" >"$RUN/h14i-root.out" 2>"$RUN/h14i-root.err"
+  if [ "$?" = "0" ] && grep -q 'BASE-ROOT-MARK' "$RUN/h14i-root.out" && ! grep -q 'BASE-APP-MARK' "$RUN/h14i-root.out"; then
+    ok "H14i-5: 루트 스코프는 루트 정책만 낸다(diff-scan 이 변경 경로별 스코프로 해결하는 근거)"
+  else
+    bad "H14i-5: 루트 스코프 결과가 기대와 다름 — $(head -c 300 "$RUN/h14i-root.out")"
+  fi
+  bash -c "$H14I_CMD --revision HEAD~1 --scope $H14I_REPO/app --out -" >"$RUN/h14i-short.out" 2>"$RUN/h14i-short.err"
+  H14I_SRC=$?
+  if [ "$H14I_SRC" = "2" ] && grep -q 'full Git commit ID' "$RUN/h14i-short.err"; then
+    ok "H14i-4: 짧은 ref 는 exit 2 + 'full Git commit ID' 로 거부"
+  else
+    bad "H14i-4: 짧은 ref exit $H14I_SRC — $(head -c 300 "$RUN/h14i-short.err")"
+  fi
 fi
 
 # ---------------------------------------------------------------------------

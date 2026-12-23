@@ -255,12 +255,17 @@ async function resolveFullGuidance(sp, snapshot, pluginRoot, base, scratchParent
   if (!guidanceAppendedInStages(sp)) return base;
   const scratch = await mkdtemp(join(scratchParent, ".guidance-"));
   let prompt;
+  // npm 0.16.0(상류 #3967)부터 runSecurityPolicyStages 는 outputDir 대신 bindPolicyOutput(dir) 결과({path, identity,
+  // verify, close})를 받는다. 함수가 있으면 묶어서 주고, 0.15.x 이하를 위해 outputDir 도 그대로 준다.
+  let output;
   try {
+    if (typeof sp.bindPolicyOutput === "function") output = await sp.bindPolicyOutput(scratch);
     await sp.runSecurityPolicyStages({
       target: snapshot.targetObject,
       snapshot: { previousContent: snapshot.previousContent, inheritedPolicySha256: snapshot.inheritedPolicySha256 },
       policyPaths: snapshot.policyPaths,
       gitMetadataPaths: snapshot.gitMetadataPaths,
+      output,
       outputDir: scratch,
       pluginRoot,
       guidance: base,
@@ -278,7 +283,11 @@ async function resolveFullGuidance(sp, snapshot, pluginRoot, base, scratchParent
   } catch (error) {
     if (error !== GUIDANCE_CAPTURED) throw error;
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    try {
+      await output?.close();
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   }
   const start = typeof prompt === "string" ? prompt.indexOf(GUIDANCE_HEADER) : -1;
   const end = start < 0 ? -1 : prompt.indexOf(GUIDANCE_TRAILER, start + GUIDANCE_HEADER.length);
@@ -916,7 +925,7 @@ async function handlePrepare(args) {
     if (typeof checkPolicyOutputDirectory !== "function") {
       throw new GatewayError(
         "상류 runtime.js 에 정책 출력 디렉터리 검사 함수(preparePolicyOutputDirectory·" +
-          "requirePrivatePolicyOutputDirectory)가 없다. 이 스킬이 검토한 npm 0.2.0~0.15.0 설치본으로 다시 실행하라.",
+          "requirePrivatePolicyOutputDirectory)가 없다. 이 스킬이 검토한 npm 0.2.0~0.16.0 설치본으로 다시 실행하라.",
       );
     }
     await checkPolicyOutputDirectory(outputDir);

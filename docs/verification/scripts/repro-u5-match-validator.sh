@@ -1272,11 +1272,23 @@ JSEOF
     bad "S0: 상류 dist 실행 실패 (exit $live_code): $(head -c 400 "$RUN/live.err")"
   else
     ok "S0: 상류 dist 실행 ($DIST)"
-    PY - "$FIXTURES" "$RUN/live.json" "$RUN/fixtures-work/ours.json" <<'PYEOF'
+    # npm 0.16.0(상류 1d6a228b26 #4059)의 lead 규칙이 dist 에 있는지. 없으면 sinceNpm 픽스처의 실측 대조를 건너뛴다.
+    # dist 의 package.json version 과 픽스처 sinceNpm 을 비교한다(기능 문자열 탐지 대신 버전으로 고른다).
+    PY - "$FIXTURES" "$RUN/live.json" "$RUN/fixtures-work/ours.json" "$DIST/../package.json" <<'PYEOF'
 import json, sys
 from pathlib import Path
 
 fixtures_dir, live_path, ours_path = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+
+
+def version_tuple(text: str) -> tuple:
+    return tuple(int(part) for part in str(text).split("-")[0].split(".")[:3])
+
+
+try:
+    dist_version = version_tuple(json.load(open(sys.argv[4], encoding="utf-8"))["version"])
+except (OSError, ValueError, KeyError):
+    dist_version = None
 live = json.load(open(live_path, encoding="utf-8"))
 ours = json.load(open(ours_path, encoding="utf-8"))
 failures = 0
@@ -1301,6 +1313,10 @@ def groups(result: dict) -> set:
 for path in sorted(fixtures_dir.glob("*.json")):
     for fixture in json.loads(path.read_text(encoding="utf-8"))["fixtures"]:
         name = fixture["name"]
+        if fixture.get("sinceNpm") and dist_version is not None and dist_version < version_tuple(fixture["sinceNpm"]):
+            # 검증기는 항상 0.16.0 규칙을 쓴다. 이전 dist 는 lead 를 일반 이슈로 묶으므로 결과가 다르다(실측).
+            say(True, f"S1 {name}: dist 가 npm {fixture['sinceNpm']} 이전 — lead 규칙 실측 대조 생략(R 블록 기록값 대조는 수행)")
+            continue
         now, mine = live[name], ours.get(name, {})
         recorded = fixture["upstream"]
         say(now["catalogue"] == recorded,

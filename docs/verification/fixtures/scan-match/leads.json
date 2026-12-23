@@ -1,0 +1,695 @@
+{
+  "description": "npm 0.16.0 lead 규칙(상류 1d6a228b26 #4059) 픽스처. sinceNpm 이 있으면 그보다 낮은 dist 와의 실측 대조(S)는 건너뛴다.",
+  "fixtures": [
+    {
+      "name": "lead-callers-split-by-site",
+      "source": "상류 1d6a228b26 #4059 — lead 이슈의 다른 호출자는 위치로 나눈다",
+      "input": {
+        "before": [
+          {
+            "occurrenceId": "b1",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 10,
+                "endLine": 10,
+                "role": "root_control"
+              }
+            ],
+            "provenance": {
+              "lead": {
+                "source": "import"
+              }
+            }
+          },
+          {
+            "occurrenceId": "b2",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 20,
+                "endLine": 20,
+                "role": "root_control"
+              }
+            ]
+          }
+        ],
+        "after": [
+          {
+            "occurrenceId": "a1",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 10,
+                "endLine": 10,
+                "role": "root_control"
+              }
+            ]
+          },
+          {
+            "occurrenceId": "a2",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 20,
+                "endLine": 20,
+                "role": "root_control"
+              }
+            ]
+          }
+        ]
+      },
+      "catalogue": {
+        "complete": true
+      },
+      "sinceNpm": "0.16.0",
+      "upstream": {
+        "result": {
+          "matches": [
+            {
+              "beforeOccurrenceIds": [
+                "b1"
+              ],
+              "afterOccurrenceIds": [
+                "a1"
+              ],
+              "confidence": "high",
+              "reason": "The findings share a stable identity or a previously confirmed link."
+            },
+            {
+              "beforeOccurrenceIds": [
+                "b2"
+              ],
+              "afterOccurrenceIds": [
+                "a2"
+              ],
+              "confidence": "high",
+              "reason": "The findings share a stable identity or a previously confirmed link."
+            }
+          ],
+          "uncertain": []
+        },
+        "threads": 0
+      }
+    },
+    {
+      "name": "known-lead-ids-moved-caller",
+      "source": "상류 1d6a228b26 #4059 — knownLeadIds 로 lead 가 된 이슈의 위치가 바뀌면 신원만으로 잇지 않는다",
+      "input": {
+        "before": [
+          {
+            "occurrenceId": "b1",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 10,
+                "endLine": 10,
+                "role": "root_control"
+              }
+            ]
+          },
+          {
+            "occurrenceId": "b2",
+            "findingId": "Z",
+            "title": "T Z",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "z.py",
+                "startLine": 1,
+                "endLine": 1,
+                "role": "root_control"
+              }
+            ]
+          }
+        ],
+        "after": [
+          {
+            "occurrenceId": "a1",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 30,
+                "endLine": 30,
+                "role": "root_control"
+              }
+            ]
+          },
+          {
+            "occurrenceId": "a2",
+            "findingId": "Z",
+            "title": "T Z",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "z.py",
+                "startLine": 1,
+                "endLine": 1,
+                "role": "root_control"
+              }
+            ]
+          }
+        ],
+        "knownLeadIds": [
+          "X"
+        ]
+      },
+      "catalogue": {
+        "complete": false,
+        "beforeCardIds": [
+          "b1",
+          "b2"
+        ]
+      },
+      "cases": [
+        {
+          "label": "이동한 호출자를 명시 매칭",
+          "response": {
+            "matches": [
+              {
+                "beforeOccurrenceIds": [
+                  "b1"
+                ],
+                "afterOccurrenceIds": [
+                  "a1"
+                ],
+                "confidence": "high",
+                "reason": "Same caller moved."
+              }
+            ],
+            "uncertain": []
+          },
+          "expect": {
+            "exit": 0
+          },
+          "upstream": {
+            "result": {
+              "matches": [
+                {
+                  "beforeOccurrenceIds": [
+                    "b1"
+                  ],
+                  "afterOccurrenceIds": [
+                    "a1"
+                  ],
+                  "confidence": "high",
+                  "reason": "Same caller moved."
+                },
+                {
+                  "beforeOccurrenceIds": [
+                    "b2"
+                  ],
+                  "afterOccurrenceIds": [
+                    "a2"
+                  ],
+                  "confidence": "high",
+                  "reason": "The findings share a stable identity or a previously confirmed link."
+                }
+              ],
+              "uncertain": []
+            }
+          }
+        },
+        {
+          "label": "이동한 호출자를 uncertain 으로",
+          "response": {
+            "matches": [],
+            "uncertain": [
+              {
+                "beforeOccurrenceId": "b1",
+                "afterOccurrenceId": "a1",
+                "reason": "Maybe."
+              }
+            ]
+          },
+          "expect": {
+            "exit": 0
+          },
+          "upstream": {
+            "result": {
+              "matches": [
+                {
+                  "beforeOccurrenceIds": [
+                    "b2"
+                  ],
+                  "afterOccurrenceIds": [
+                    "a2"
+                  ],
+                  "confidence": "high",
+                  "reason": "The findings share a stable identity or a previously confirmed link."
+                }
+              ],
+              "uncertain": [
+                {
+                  "beforeOccurrenceId": "b1",
+                  "afterOccurrenceId": "a1",
+                  "reason": "Maybe."
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "sinceNpm": "0.16.0",
+      "upstream": {
+        "result": {
+          "matches": [
+            {
+              "beforeOccurrenceIds": [
+                "b2"
+              ],
+              "afterOccurrenceIds": [
+                "a2"
+              ],
+              "confidence": "high",
+              "reason": "The findings share a stable identity or a previously confirmed link."
+            }
+          ],
+          "uncertain": []
+        },
+        "threads": 1,
+        "catalogueLine": "{\"page\":0,\"pageCount\":1,\"findings\":{\"before\":[{\"occurrenceId\":\"b1\",\"findingId\":\"X\",\"title\":\"T X\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"a.py\",\"startLine\":10,\"endLine\":10,\"role\":\"root_control\"}],\"issueId\":\"X\"},{\"occurrenceId\":\"b2\",\"findingId\":\"Z\",\"title\":\"T Z\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"z.py\",\"startLine\":1,\"endLine\":1,\"role\":\"root_control\"}],\"issueId\":\"Z\"}],\"after\":[{\"occurrenceId\":\"a1\",\"findingId\":\"X\",\"title\":\"T X\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"a.py\",\"startLine\":30,\"endLine\":30,\"role\":\"root_control\"}]},{\"occurrenceId\":\"a2\",\"findingId\":\"Z\",\"title\":\"T Z\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"z.py\",\"startLine\":1,\"endLine\":1,\"role\":\"root_control\"}]}]}}"
+      }
+    },
+    {
+      "name": "ambiguous-lead-group",
+      "source": "상류 1d6a228b26 #4059 — lead 그룹 안에 다른 findingId 가 있으면 occurrence 단위로 본다",
+      "input": {
+        "before": [
+          {
+            "occurrenceId": "b1",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 10,
+                "endLine": 10,
+                "role": "root_control"
+              }
+            ],
+            "provenance": {
+              "corroboratingLeads": [
+                "L1"
+              ]
+            }
+          },
+          {
+            "occurrenceId": "b2",
+            "findingId": "Y",
+            "title": "T Y",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 10,
+                "endLine": 10,
+                "role": "root_control"
+              }
+            ]
+          }
+        ],
+        "after": [
+          {
+            "occurrenceId": "a1",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "a.py",
+                "startLine": 10,
+                "endLine": 10,
+                "role": "root_control"
+              }
+            ]
+          }
+        ],
+        "knownFindingGroups": [
+          [
+            "X",
+            "Y"
+          ]
+        ]
+      },
+      "catalogue": {
+        "complete": false,
+        "beforeCardIds": [
+          "b1",
+          "b2"
+        ]
+      },
+      "cases": [
+        {
+          "label": "한 호출자만 매칭",
+          "response": {
+            "matches": [
+              {
+                "beforeOccurrenceIds": [
+                  "b1"
+                ],
+                "afterOccurrenceIds": [
+                  "a1"
+                ],
+                "confidence": "high",
+                "reason": "Same caller."
+              }
+            ],
+            "uncertain": []
+          },
+          "expect": {
+            "exit": 0
+          },
+          "upstream": {
+            "result": {
+              "matches": [
+                {
+                  "beforeOccurrenceIds": [
+                    "b1"
+                  ],
+                  "afterOccurrenceIds": [
+                    "a1"
+                  ],
+                  "confidence": "high",
+                  "reason": "Same caller."
+                }
+              ],
+              "uncertain": []
+            }
+          }
+        }
+      ],
+      "sinceNpm": "0.16.0",
+      "upstream": {
+        "result": {
+          "matches": [],
+          "uncertain": []
+        },
+        "threads": 1,
+        "catalogueLine": "{\"page\":0,\"pageCount\":1,\"findings\":{\"before\":[{\"occurrenceId\":\"b1\",\"findingId\":\"X\",\"title\":\"T X\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"a.py\",\"startLine\":10,\"endLine\":10,\"role\":\"root_control\"}],\"issueId\":\"X\"},{\"occurrenceId\":\"b2\",\"findingId\":\"Y\",\"title\":\"T Y\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"a.py\",\"startLine\":10,\"endLine\":10,\"role\":\"root_control\"}],\"issueId\":\"Y\"}],\"after\":[{\"occurrenceId\":\"a1\",\"findingId\":\"X\",\"title\":\"T X\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"a.py\",\"startLine\":10,\"endLine\":10,\"role\":\"root_control\"}]}]}}"
+      }
+    },
+    {
+      "name": "preserved-lead-identity",
+      "source": "상류 1d6a228b26 #4059 — lead 의 보존 신원(ruleId+anchor+instance)을 다시 쓴 Standard finding 도 lead 로 본다. lead 이슈는 확정 매칭 없이 (findingId, 위치)로만 이어지므로 P·Q 별칭은 신원만으로 잇지 않는다(실측)",
+      "input": {
+        "before": [
+          {
+            "occurrenceId": "b1",
+            "findingId": "P",
+            "title": "T P",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "p.py",
+                "startLine": 5,
+                "endLine": 5,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1",
+            "provenance": {
+              "lead": {},
+              "preservedIdentity": {
+                "anchor": "k1"
+              }
+            }
+          },
+          {
+            "occurrenceId": "b2",
+            "findingId": "P",
+            "title": "T P",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "p.py",
+                "startLine": 9,
+                "endLine": 9,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1"
+          }
+        ],
+        "after": [
+          {
+            "occurrenceId": "a1",
+            "findingId": "Q",
+            "title": "T Q",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "p.py",
+                "startLine": 5,
+                "endLine": 5,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1",
+            "identity": {
+              "anchor": "k1"
+            }
+          },
+          {
+            "occurrenceId": "a2",
+            "findingId": "Q",
+            "title": "T Q",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "p.py",
+                "startLine": 9,
+                "endLine": 9,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1"
+          }
+        ],
+        "knownFindingGroups": [
+          [
+            "P",
+            "Q"
+          ]
+        ]
+      },
+      "catalogue": {
+        "complete": false,
+        "beforeCardIds": [
+          "b1",
+          "b2"
+        ]
+      },
+      "sinceNpm": "0.16.0",
+      "upstream": {
+        "result": {
+          "matches": [],
+          "uncertain": []
+        },
+        "threads": 1,
+        "catalogueLine": "{\"page\":0,\"pageCount\":1,\"findings\":{\"before\":[{\"occurrenceId\":\"b1\",\"findingId\":\"P\",\"title\":\"T P\",\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"p.py\",\"startLine\":5,\"endLine\":5,\"role\":\"root_control\"}],\"issueId\":\"P\"},{\"occurrenceId\":\"b2\",\"findingId\":\"P\",\"title\":\"T P\",\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"p.py\",\"startLine\":9,\"endLine\":9,\"role\":\"root_control\"}],\"issueId\":\"P\"}],\"after\":[{\"occurrenceId\":\"a1\",\"findingId\":\"Q\",\"title\":\"T Q\",\"identity\":{\"anchor\":\"k1\"},\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"p.py\",\"startLine\":5,\"endLine\":5,\"role\":\"root_control\"}]},{\"occurrenceId\":\"a2\",\"findingId\":\"Q\",\"title\":\"T Q\",\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"p.py\",\"startLine\":9,\"endLine\":9,\"role\":\"root_control\"}]}]}}"
+      },
+      "cases": [
+        {
+          "label": "두 호출자를 각각 명시 매칭",
+          "response": {
+            "matches": [
+              {
+                "beforeOccurrenceIds": [
+                  "b1"
+                ],
+                "afterOccurrenceIds": [
+                  "a1"
+                ],
+                "confidence": "high",
+                "reason": "Same caller at p.py:5."
+              },
+              {
+                "beforeOccurrenceIds": [
+                  "b2"
+                ],
+                "afterOccurrenceIds": [
+                  "a2"
+                ],
+                "confidence": "high",
+                "reason": "Same caller at p.py:9."
+              }
+            ],
+            "uncertain": []
+          },
+          "expect": {
+            "exit": 0
+          },
+          "upstream": {
+            "result": {
+              "matches": [
+                {
+                  "beforeOccurrenceIds": [
+                    "b1"
+                  ],
+                  "afterOccurrenceIds": [
+                    "a1"
+                  ],
+                  "confidence": "high",
+                  "reason": "Same caller at p.py:5."
+                },
+                {
+                  "beforeOccurrenceIds": [
+                    "b2"
+                  ],
+                  "afterOccurrenceIds": [
+                    "a2"
+                  ],
+                  "confidence": "high",
+                  "reason": "Same caller at p.py:9."
+                }
+              ],
+              "uncertain": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "preserved-identity-anchor-only",
+      "sinceNpm": "0.16.0",
+      "source": "상류 1d6a228b26 #4059 — 기확정 그룹 없이 identity anchor 만 lead 의 preservedIdentity 와 같아도 그 이슈(W)가 lead 가 된다. 그래서 W 의 다른 위치 occurrence 는 신원만으로 잇지 않는다",
+      "input": {
+        "before": [
+          {
+            "occurrenceId": "b1",
+            "findingId": "X",
+            "title": "T X",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "x.py",
+                "startLine": 1,
+                "endLine": 1,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1",
+            "provenance": {
+              "lead": {},
+              "preservedIdentity": {
+                "anchor": "k1"
+              }
+            }
+          },
+          {
+            "occurrenceId": "b3",
+            "findingId": "W",
+            "title": "T W",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "w.py",
+                "startLine": 5,
+                "endLine": 5,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1"
+          }
+        ],
+        "after": [
+          {
+            "occurrenceId": "a1",
+            "findingId": "W",
+            "title": "T W",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "w.py",
+                "startLine": 5,
+                "endLine": 5,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1",
+            "identity": {
+              "anchor": "k1"
+            }
+          },
+          {
+            "occurrenceId": "a2",
+            "findingId": "W",
+            "title": "T W",
+            "summary": "S",
+            "severity": "high",
+            "locations": [
+              {
+                "path": "w.py",
+                "startLine": 9,
+                "endLine": 9,
+                "role": "root_control"
+              }
+            ],
+            "ruleId": "r1"
+          }
+        ]
+      },
+      "catalogue": {
+        "complete": false
+      },
+      "upstream": {
+        "result": {
+          "matches": [
+            {
+              "beforeOccurrenceIds": [
+                "b3"
+              ],
+              "afterOccurrenceIds": [
+                "a1"
+              ],
+              "confidence": "high",
+              "reason": "The findings share a stable identity or a previously confirmed link."
+            }
+          ],
+          "uncertain": []
+        },
+        "threads": 1,
+        "catalogueLine": "{\"page\":0,\"pageCount\":1,\"findings\":{\"before\":[{\"occurrenceId\":\"b1\",\"findingId\":\"X\",\"title\":\"T X\",\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"x.py\",\"startLine\":1,\"endLine\":1,\"role\":\"root_control\"}],\"issueId\":\"X\"},{\"occurrenceId\":\"b3\",\"findingId\":\"W\",\"title\":\"T W\",\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"w.py\",\"startLine\":5,\"endLine\":5,\"role\":\"root_control\"}],\"issueId\":\"W\"}],\"after\":[{\"occurrenceId\":\"a1\",\"findingId\":\"W\",\"title\":\"T W\",\"identity\":{\"anchor\":\"k1\"},\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"w.py\",\"startLine\":5,\"endLine\":5,\"role\":\"root_control\"}]},{\"occurrenceId\":\"a2\",\"findingId\":\"W\",\"title\":\"T W\",\"ruleId\":\"r1\",\"rootCause\":\"S\",\"locations\":[{\"path\":\"w.py\",\"startLine\":9,\"endLine\":9,\"role\":\"root_control\"}]}]}}"
+      },
+      "cases": []
+    }
+  ]
+}

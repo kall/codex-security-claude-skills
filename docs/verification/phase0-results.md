@@ -1955,3 +1955,25 @@ FAIL·SKIP·NOTE 0이다. 수치 차이는 버전별로만 도는 검사 때문�
 | 손상 DB | glue `check-running`이 `failureKind: infra`로 분류(수정 전에는 gate) |
 
 실행 환경 메모: 상태 디렉터리를 sticky bit 없는 775 디렉터리 아래에 두면 워크벤치 `register`가 거부했다. 검사는 `/`까지 모든 상위 디렉터리를 본다. 그래서 시험은 `TMPDIR`과 상태 디렉터리를 권한 700 경로 아래에 두었다.
+
+## 부록 — npm 0.16.0(매니페스트 0.1.95) 재실측 (2026-12-23)
+
+기준선을 npm 0.15.0에서 상류 태그 `npm-v0.16.0`(커밋 `b7e421bfde`)으로 올리면서 재실측한 결과다. 상세는 `docs/plans/2026-12-23-1000-chore-codex-security-0160-alignment.md`다. 네 버전 모두 npm 게시본을 격리 설치했다.
+
+수정 전 스킬(v0.15.0)은 0.16.0에서 `repro-u8` FAIL 129였다. 상류 `runSecurityPolicyStages`가 `bindPolicyOutput()` 결과를 받게 바뀐 때문이다(#3967). 나머지 스크립트는 통과했지만 scan-match 검증기의 lead 규칙(#4059)은 기존 픽스처로 드러나지 않아 상류 소스 diff로 찾았다. 0.15.1에서는 수정 전 스킬이 모두 통과했다.
+
+수정 후 결과다.
+
+| 스크립트 | npm 0.16.0 | npm 0.15.0 | npm 0.14.1 | npm 0.10.1 |
+| --- | --- | --- | --- | --- |
+| `repro-u4.sh` | exit 0, OK 96 | 같음(96) | exit 0, OK 95 | exit 0, OK 90 |
+| `repro-u1-search-command.sh` | exit 0, OK 105 | exit 0, OK 101 | exit 0, OK 99 | 같음(99) |
+| `repro-u7-coverage-recovery.sh` | exit 0, OK 82 | 같음 | 같음 | 같음 |
+| `repro-u5-match-validator.sh` | exit 0, OK 785 | exit 0, OK 772 | 같음(772) | 같음(772) |
+| `repro-u8-policy-severity.sh` | exit 0, OK 350 | 같음 | 같음 | exit 0, OK 343 |
+| `repro-u3.sh` 요약 | S5 0, S6 0, S9 1, S9b 0 | 같음 | 같음 | 같음 |
+
+FAIL·SKIP·NOTE 0이다. 수치 차이는 버전별로만 도는 검사 때문이다(u1은 H14i가 0.16.0에서 5건, u5는 lead 픽스처의 dist 실측 대조가 0.16.0에서만 돈다,
+u4는 0.15.0+의 Node 봉인기 검사).
+
+종단간 확인: 0.16.0에서 diff 스캔 0단계(부트스트랩 → register → contract `baseRevision` → `--revision` 정책 해결)가 SKILL 명령 그대로 base의 루트·지운 하위 정책을 냈다. 0.15.0 워크벤치 상태를 0.16.0이 열었다(마이그레이션 81 → 85, 스캔 행 유지).
