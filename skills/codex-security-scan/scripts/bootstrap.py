@@ -17,7 +17,7 @@
   6. 후보 정규화 경로(`candidateNormalizer`) — Python 스크립트 또는 5번의 Node 헬퍼.
      이것도 관측이다. 불가일 때 멈출지는 스킬이 정한다.
   7. 정본 위협 모델의 markdown 형식 지원(`threatModelMarkdown`) — 플러그인 스키마로 판별한다.
-  8. 버전별 계약 차이 관측(전부 파일로 판별한다. 매니페스트 버전은 npm 0.1.26~0.15.0 이
+  8. 버전별 계약 차이 관측(전부 파일로 판별한다. 매니페스트 버전은 npm 0.1.26~0.16.0 이
      모두 0.1.95 라 구분하지 못한다):
      - `npmVersion` — 플러그인 루트의 형제 package.json 의 version(npm 설치본일 때만).
      - `coverageCompleteness` — coverage 스키마에 `completeness` 가 있는가(npm 0.2.0 이하).
@@ -1590,7 +1590,7 @@ def coverage_requires_completeness(plugin_root: Path, target_repo: Path) -> bool
 def resolve_npm_version(plugin_root: Path, target_repo: Path) -> str | None:
     """npm 패키지 version. 플러그인 루트가 `<패키지>/_bundled_plugin` 일 때만 읽는다.
 
-    매니페스트 버전(pluginVersion)은 npm 0.1.26~0.15.0 이 모두 0.1.95 라서 이 값이
+    매니페스트 버전(pluginVersion)은 npm 0.1.26~0.16.0 이 모두 0.1.95 라서 이 값이
     사람이 읽는 유일한 구분 축이다. 동작 분기에는 쓰지 않는다(분기는 파일 존재 프로브).
     """
     if plugin_root.name != "_bundled_plugin":
@@ -1671,6 +1671,27 @@ def bind_scopes_takes_coverage(plugin_root: Path, target_repo: Path, resolved: d
         return False
     # npm 0.15.0 은 review_state.py 도 지웠다. Node 런타임 사본도 0.8.0 이후라 인자가 없다.
     return not node_runtime_plugin(plugin_root, target_repo)
+
+
+SECURITY_GUIDANCE_RELATIVE = Path("references") / "security-guidance.md"
+
+
+def policy_helper_takes_revision(plugin_root: Path, target_repo: Path, helper: dict) -> bool:
+    """`resolve-security-md` 가 `--revision COMMIT`(base 커밋의 정책 읽기)을 받는가.
+
+    npm 0.16.0(상류 adb7c65fee #2278)이 헬퍼에 인자를 더하고, 같은 커밋이 플러그인의
+    `references/security-guidance.md` 에 "pass `--revision <full-base-commit-id>`" 안내를 넣었다.
+    헬퍼 번들은 압축돼 있어 사용법을 읽을 수 없으므로(판별하려고 실행하지도 않는다) 그 문서로 판별한다.
+    """
+    if not helper.get("available"):
+        return False
+    doc = plugin_root / SECURITY_GUIDANCE_RELATIVE
+    if within_target(target_repo, doc) or not is_regular_file(doc):
+        return False
+    try:
+        return "--revision <full-base-commit-id>" in doc.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
 
 
 def plugin_file_present(plugin_root: Path, target_repo: Path, relative: Path) -> bool:
@@ -2316,6 +2337,7 @@ def main(argv: list[str]) -> int:
     plugin_root_path = Path(plugin["pluginRoot"])
     node, node_attempts = resolve_node(target_repo, environ, state_dir, plugin_root_path)
     helper = resolve_security_md_helper(plugin_root_path, target_repo, node, node_attempts)
+    helper["revisionArg"] = policy_helper_takes_revision(plugin_root_path, target_repo, helper)
     normalizer = resolve_candidate_normalizer(plugin_root_path, target_repo, helper)
     markdown_threat_model = supports_markdown_threat_model(plugin_root_path, target_repo)
     sdk = resolve_sdk(plugin_root_path, target_repo)

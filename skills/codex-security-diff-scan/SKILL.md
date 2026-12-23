@@ -69,7 +69,34 @@ finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블�
    같다. npm 0.1.32부터 워크벤치가 커밋 diff digest를 종결 시점에 직접 계산한다(상류 `8c78e655`). 이미
    봉인한 매니페스트는 기록된 값을 유지하므로 우리 경로(봉인 뒤 `complete`)는 두 버전에서 모두 통과한다.
    같은 값을 쓰면 공식 CLI가 만든 같은 diff 스캔과 digest가 일치한다(`repro-u7` I17c).
-3. **시작 고지 강화(R11)**: working-tree 스캔은 **등록 시점의 워킹트리 다이제스트가 기준**이므로
+3. **정책 해결 — base 커밋 기준(npm 0.16.0+, 상류 `adb7c65fee` #2278).** 상류 `references/security-guidance.md`는 diff 스캔에서
+   루트와 모든 하위 `SECURITY.md`를 **base 커밋**에서 읽으라고 쓰고, 상류 `security-diff-scan`은 "리뷰하는 경로마다 상속 정책을
+   정확한 base 커밋에서" 해결하라고 쓴다. 변경분이 정책을 고치거나 지워도 base 정책이 기준이고, 제안된 정책 수정은 리뷰 대상일 뿐이다.
+   부트스트랩 `securityMdHelper.revisionArg`가 `true`이면 Phase 1 0단계 3번 대신 다음을 한다. `<baseRevision>`은 contract의
+   `diffTarget.baseRevision`(전체 커밋 ID)이다. 명령 형태(`env -i`·`CODEX_MCP_NODE_PATH`·런처·등호 형태)는 Phase 1과 같다.
+   1. base의 정책 목록을 얻는다(`--list`는 `--scope`와 함께 쓸 수 없다 — 헬퍼 오류, 실측):
+      ```bash
+      env -i <trusted_child_env> CODEX_MCP_NODE_PATH=<node> <security_md_launcher> --helper resolve-security-md --repo <repo_root> --revision <baseRevision> --list --out -
+      ```
+      출력은 저장소 기준 경로의 JSON 배열이다(예: `["SECURITY.md", "app/SECURITY.md"]`).
+   2. 변경 경로 목록을 만든다. refs는 `git -C <repo_root> diff --name-only --no-renames <baseRevision> <headRevision>`,
+      working-tree는 `git -C <repo_root> diff --name-only --no-renames <baseRevision>`에 `git -C <repo_root> ls-files --others --exclude-standard`를 더한다.
+      지운 경로도 포함한다. 각 변경 경로마다 1번 목록에서 **조상 디렉터리에 있는 가장 깊은 정책의 디렉터리**를 고른다(없으면 고르지 않는다).
+      고른 디렉터리를 중복 없이 모은다.
+   3. 모은 디렉터리마다 그 디렉터리를 스코프로 해결하고, 결과를 한 파일에 이어 쓴다. 각 블록 앞에 스코프 줄을 둔다:
+      ```bash
+      ( umask 077; for d in <작은따옴표로 인용한 디렉터리...>; do printf '<!-- policy scope: %s -->\n' "$d"; env -i <trusted_child_env> CODEX_MCP_NODE_PATH=<node> <security_md_launcher> --helper resolve-security-md --repo <repo_root> --revision <baseRevision> --scope=<repo_root>/"$d" --out - || exit $?; done > <scan_dir>/artifacts/01_context/security_guidance.md )
+      ```
+      루트 정책은 각 블록에 반복해 들어간다. 헬퍼는 스코프 디렉터리까지의 조상 정책만 잇는다. 그래서 루트 스코프 한 번으로는 하위 정책이
+      빠진다(실측: base에 `app/SECURITY.md`가 있어도 `--scope <repo_root>`는 루트 정책만 낸다).
+   - 값은 **전체 커밋 ID**여야 한다. `HEAD~1` 같은 ref는 "the policy revision must be a full Git commit ID"(exit 2)로 거부된다(실측).
+     working-tree 스캔의 `--base <REF>`도 contract의 해석된 `baseRevision`을 쓴다.
+   - base 트리에서 직접 읽으므로 head에서 지운 정책도 해결된다(실측: head에서 지운 `app/SECURITY.md`가 `--scope <repo_root>/app`에서 나옴).
+   - **리뷰 중에는 워킹트리의 `SECURITY.md`를 정책으로 읽지 않는다.** 변경 경로의 정책은 이 파일의 해당 스코프 블록을 쓴다.
+     head의 정책 파일은 diff의 일부로만 리뷰한다(정책을 완화하는 변경도 finding 후보다).
+   - 헬퍼가 0이 아닌 값으로 끝나면 Phase 1과 같이 건너뛰고, base 정책을 읽지 못했다는 한계를 최종 보고에 적는다.
+   - `revisionArg`가 `false`(npm 0.15.1 이하)이면 예전처럼 Phase 1 0단계 3번으로 워킹트리 정책을 읽는다. 상류도 그 버전에는 이 지시가 없다.
+4. **시작 고지 강화(R11)**: working-tree 스캔은 **등록 시점의 워킹트리 다이제스트가 기준**이므로
    스캔 중 파일 저장 한 번으로 complete-scan이 실패한다. "스캔이 끝날 때까지 저장소를 건드리지
    마세요(짧은 diff일수록 빨리 끝납니다)"를 refs 스캔보다 강하게 안내한다.
 
@@ -165,7 +192,9 @@ finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블�
      사용자에게 보여 준다. 이름을 바꾸기 전에는 이 diff를 스캔할 수 없다.
 
    인벤토리의 변경 파일만 리뷰한다. 점검 항목은 Phase 1 2단계 2번과 같다(npm 0.10.0부터 `references/baseline-auditor.md`·
-   `references/focused-investigator.md` 포함). 후보는 Phase 1 2단계 5번의 정규화 명령(`candidateNormalizer.kind`로
+   `references/focused-investigator.md` 포함, npm 0.16.0부터 `core-scan.md`의 `Secrets Exposed In Source` 절과 0단계 3번의 base 정책
+   보고 선호 포함). 상류 `finding-discovery` 0.16.0: 자격증명을 **지우기만 하는** diff는 그 노출을 새로 만들지 않는다.
+   후보는 Phase 1 2단계 5번의 정규화 명령(`candidateNormalizer.kind`로
    고름)으로 단일 원장에 병합하되, **diff 스캔은 `--allow-missing-in-scope`를 반드시 붙인다**. 두 경로 모두
    이 인자를 받는다:
    ```bash

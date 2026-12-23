@@ -61,6 +61,10 @@ codex-security 플러그인의 `fix-finding` 스킬을 Claude가 직접 수행�
   `## Review the fix`(리뷰어 입력 제한, 재리뷰 조건)
 - `## Outcome and Output Contract` — 최종 응답에 실을 항목
 - `## Hard Rules` — 상류 하드 규칙 전체
+- `### Credential exposure`(npm 0.16.0부터, 상류 `adb7c65fee` #2278) — `references/finding-detail-fields.md#credential-exposure`의
+  조치 안내를 따른다. 로컬 검사는 합성 자격증명으로 한다. 노출된 자격증명을 재사용하거나 발급처에 접속하지 않는다. 소스 검증
+  게이트를 모두 통과하면 소유자의 자격증명 폐기가 남아 있어도 검증된 패치로 보고하고, 고친 노출 경로와 남은 교체·배포 점검을
+  나누어 적는다. 리터럴 삭제가 예전 사본을 무효로 했다고 주장하지 않는다.
 
 **npm 0.12.0의 문서 분리(상류 `256cddf5eb` #2296).** fix-finding이 모드별 검증 절차와 출력 항목을 별도 파일로 옮겼다. 위 절은
 남았지만 내용이 "선택한 검증 방법을 따른다"로 줄었다. 그래서 파일이 있으면 다음도 함께 읽는다.
@@ -92,7 +96,7 @@ codex-security 플러그인의 `fix-finding` 스킬을 Claude가 직접 수행�
 - 이 구획이 필요한 이유: "상류가 이긴다"를 조건 없이 적용하면 상류 문서 개정 한 번으로 이
   저장소의 승인 게이트가 조용히 사라진다. 게이트의 존재 이유는 상류 문서가 아니라 신뢰 경계다.
 
-기준 실측 버전은 **npm 0.15.0(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
+기준 실측 버전은 **npm 0.16.0(매니페스트 0.1.95)**다. 상류 `## Workbench Remediation Stages`
 절은 워크벤치 연동 범위이므로 이 스킬에서 수행하지 않는다(범위 밖). npm 0.12.0은 이 절을 지우고 `references/skill-runtime.md`의
 워크벤치 주제로 옮겼다. 이 스킬은 그것도 쓰지 않는다.
 

@@ -12,7 +12,7 @@ description: >-
 공식 CLI의 `scans match`는 SDK가 유일하게 Codex 스레드를 직접 여는 지점이라 OpenAI 인증 없이는
 막혀 있다. 이 스킬은 매칭 판정을 **도구를 제한한 격리 서브에이전트**가 수행하게 해 그 공백을 메운다.
 매칭 계약의 정본은 상류 `sdk/typescript/src/scan-comparison.ts`와 `finding-catalogue.ts`다.
-기준 실측 버전은 **npm 0.15.0(매니페스트 0.1.95)**다.
+기준 실측 버전은 **npm 0.16.0(매니페스트 0.1.95)**다.
 
 **판정 규칙은 이 문서가 직접 서술하고, 검증·조정 규칙은 `scripts/validate_matches.py`가 소유한다
 (P5-KTD4).** 다른 스킬처럼 상류 문서를 런타임에 읽는 방식은 이 항목에서 쓸 수 없다 — 판정 문장은
@@ -59,6 +59,16 @@ compare-scans matchingInputs
    | `before` | 필수 | finding 행 배열. 각 행은 저장된 finding 전체(`details_json`)에 `occurrenceId`·`findingId`·`title`·`summary`·`remediation`·`severity`를 덮어쓴 것. `occurrenceId`는 before·after 전체에서 비어 있지 않고 유일해야 한다 |
    | `after` | 필수 | 같음 |
    | `knownFindingGroups` | **선택** | `findingId` 배열의 배열. 이전 비교에서 이미 확정된 동일성. 호스트가 판정 **전에** 병합한다(P6-KTD3) |
+   | `knownLeadIds` | **선택**(npm 0.16.0부터) | `findingId` 배열. 이전 비교에서 lead(가져온 단서) 쪽이었던 이슈. 아래 "lead 이슈" 참고 |
+
+   **lead 이슈(npm 0.16.0, 상류 `1d6a228b26` #4059).** 어떤 이슈가 lead이면(입력의 `knownLeadIds`, finding의
+   `provenance.lead`·`provenance.corroboratingLeads`, 또는 lead의 `provenance.preservedIdentity`와 같은 `ruleId`+`identity`),
+   같은 `findingId`라도 원천 위치(`root_control` 위치, 없으면 전체 위치)가 다르면 다른 호출자로 보고 카드를 나눈다.
+   조정에서도 명시 매칭이 아닌 occurrence는 (`findingId`, 위치)가 같을 때만 신원으로 잇는다. lead 그룹 안에 다른 `findingId`가
+   섞여 있으면 occurrence 단위로만 본다. 검증기(`validate_matches.py`)가 이 규칙을 옮겼다. **의도한 편차:** 검증기는 npm 0.15.x 이하
+   설치본에도 이 규칙을 쓴다. 그 버전 dist는 lead를 일반 이슈로 묶으므로, finding에 lead 표시가 있으면 공식 0.15.x CLI와 결과가
+   다를 수 있다(다른 호출자를 하나로 합치는 0.15.x 동작이 상류에서 결함으로 고쳐졌기 때문이다). lead가 없으면 결과는 0.15.x와
+   같다(u5 S 블록 실측). 사용자 보고의 `priorGroupConcerns`는 위치와 무관하게 신원(findingId + 기확정 그룹) 단위로 묶는다.
 
 5. **캐시 분기(R1)**: 응답이 `matchingCached: true`면 `--force` 없이는 재계산하지 않고 기존 비교 결과를
    렌더링한다.
@@ -83,7 +93,7 @@ compare-scans matchingInputs
 검증기는 상류와 같은 규칙으로 동작한다:
 
 - `before`를 `groupFindings` 규칙(같은 `findingId` + `knownFindingGroups`, union-find 이행 병합)으로
-  묶고, 그룹마다 **가장 나중 occurrence**를 대표 카드로 만든다. 카드에는 `compactFinding` 필드
+  묶고(npm 0.16.0 lead 규칙이 적용되면 lead 이슈는 원천 위치별로, 모호한 lead 그룹은 occurrence별로 나눈다 — 위 "lead 이슈"), 그룹마다 **가장 나중 occurrence**를 대표 카드로 만든다. 카드에는 `compactFinding` 필드
   (제목·신원·규칙·분류·근본 원인·수정·통제 위치·공격 경로 요약)만 실리고 코드 발췌 같은 전체 증거는
   빠진다. 여러 occurrence가 접힌 카드에는 `occurrenceCount`, 필드가 다른 과거 서술만 중복 없이 담은
   `earlierDescriptions`, 첫 occurrence의 `findingId`인 `issueId`가 붙는다.
@@ -323,7 +333,7 @@ R13의 깨끗한 중단 대신 **잘린 호출**이 되므로, 추정이 틀린�
   **붙이지 않는다** — 반환은 스키마 JSON 단독이어야 하며, 붙이면 한국어 산문이 섞여 파싱이 깨진다.
   (사용자에게 보이는 **최종 보고는 부모 세션이 한국어로** 작성한다.)
 - 판정 기준은 위 **영문 원문 8줄 + 우리 문장 2줄**이 정본이다. 의미 번역본으로 대체하지 않는다.
-- 같은 `findingId`·기확정 그룹은 호스트가 이미 병합했으므로, 예전처럼 "같은 `findingId` 쌍은 반드시
+- 같은 `findingId`·기확정 그룹은 호스트가 이미 병합했으므로(lead 이슈는 같은 위치끼리만), 예전처럼 "같은 `findingId` 쌍은 반드시
   `matches`에" 같은 지시를 넣지 않는다. 서브에이전트가 신원 연결된 쌍을 `matches`에 넣으면 그 사유가
   기본 사유 문장을 대신하고, `uncertain`·`related`에 넣으면 호스트가 오류 없이 버린다(상류와 같음).
 

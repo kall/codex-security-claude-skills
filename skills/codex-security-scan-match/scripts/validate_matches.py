@@ -16,7 +16,10 @@
    여부)를 지우고 현재 프로토콜(--matches-json-stdin + related)을 요구한다.
    npm-v0.7.0 = f05a0b096 에서 재대조: 0.4.0 이후 바뀐 것은 0.5.1 의 읽기 전용 스레드 설정(요청 메타데이터)뿐이고,
    0.5.1 → 0.7.0 은 scan-comparison.ts·finding-catalogue.ts 변경 없음. 비교·조정 로직은 같다.
-   npm-v0.8.0 = 71bd7ae0e 도 두 파일 변경 없음)
+   npm-v0.8.0 = 71bd7ae0e 도 두 파일 변경 없음.
+   npm-v0.16.0 = b7e421bfde: 1d6a228b26(#4059)이 findingHistory 에 lead 규칙을 더했다 — knownLeadIds 입력,
+   lead 이슈는 원천 위치별 카드, 조정 키는 issueKeys(matches). finding_history() 가 그 이식이다.
+   lead 가 없으면 0.15.x 와 결과가 같다. 이 검증기는 버전과 무관하게 0.16.0 규칙을 쓴다)
 판정 규칙(서브에이전트 프롬프트 문장)은 SKILL.md 가, 검증·조정 규칙은 이 코드가 소유한다(P5-KTD4).
 
 흐름(상류 matchScanFindingsInternal 과 같은 순서, P6-KTD3):
@@ -391,10 +394,15 @@ def group_findings(
     return list(grouped.values())
 
 
-def finding_catalogue(findings: list[dict], known_groups: list[list[str]]) -> dict[str, dict]:
-    """상류 findingCatalogue — 대표 occurrenceId → {card, occurrences}."""
+def finding_catalogue(
+    findings: list[dict], known_groups: list[list[str]], groups: list[list[dict]] | None = None
+) -> dict[str, dict]:
+    """상류 findingHistory 의 catalogue + catalogueCard — 대표 occurrenceId → {card, occurrences}.
+
+    groups 를 주면 그 묶음(finding_history 의 catalogue 묶음)을 쓴다. 없으면 group_findings 규칙.
+    """
     catalogue: dict[str, dict] = {}
-    for occurrences in group_findings(findings, known_groups):
+    for occurrences in (groups if groups is not None else group_findings(findings, known_groups)):
         latest = occurrences[-1]
         card = compact_finding(latest)
         if len(occurrences) > 1:
@@ -428,6 +436,175 @@ def finding_catalogue(findings: list[dict], known_groups: list[list[str]]) -> di
             card["issueId"] = occurrences[0]["findingId"]
         catalogue[latest["occurrenceId"]] = {"card": card, "occurrences": occurrences}
     return catalogue
+
+
+def finding_group_roots(groups) -> dict[str, str]:
+    """상류 findingGroupRoots — 각 식별자의 대표(루트). 첫 원소의 루트가 그룹의 루트가 된다."""
+    parents: dict[str, str] = {}
+
+    def root(identity: str) -> str:
+        parents.setdefault(identity, identity)
+        path = []
+        current = identity
+        while parents[current] != current:
+            path.append(current)
+            current = parents[current]
+        for item in path:
+            parents[item] = current
+        return current
+
+    for group in groups:
+        group = list(group)
+        if not group:
+            continue
+        first = root(group[0])
+        for value in group[1:]:
+            parents[root(value)] = first
+    for identity in list(parents):
+        root(identity)
+    return parents
+
+
+def _js_truthy(value: object) -> bool:
+    if value is None or value is False:
+        return False
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value == value and value != 0
+    if isinstance(value, str):
+        return value != ""
+    return True  # JS 에서 객체·배열은 비어 있어도 참이다.
+
+
+def _source_sites(finding: dict) -> list[str] | None:
+    """상류 sourceSites — root_control 위치(없으면 전체 위치)를 정렬한 문자열 목록."""
+    locations = finding.get("locations")
+    if not isinstance(locations, list):
+        return None
+    controls = [row for row in locations if isinstance(row, dict) and row.get("role") == "root_control"]
+    sites = []
+    for value in controls or locations:
+        row = value if isinstance(value, dict) else {}
+        end = row.get("endLine")
+        sites.append(js_stringify([
+            row.get("path"), row.get("startLine"), row.get("startLine") if end is None else end, row.get("role"),
+        ]))
+    # JS Array.prototype.sort 기본 비교는 UTF-16 코드 단위 순서다.
+    return sorted(sites, key=lambda text: text.encode("utf-16-be"))
+
+
+def finding_history(
+    before: list[dict],
+    after: list[dict],
+    known_groups: list[list[str]],
+    lead_ids: list[str] = (),  # type: ignore[assignment]
+) -> dict:
+    """상류 findingHistory(npm 0.16.0, 1d6a228b26 #4059) — catalogue 묶음과 issueKeys.
+
+    lead(provenance.lead·corroboratingLeads·knownLeadIds·보존된 lead 신원)가 없으면 0.15.x 와 같다:
+    같은 이슈(findingId + 기확정 그룹)끼리 묶는다. lead 가 있으면 같은 이슈라도 원천 위치가 다르면
+    다른 호출자로 보고 따로 묶고, 조정에서는 명시 매칭이 아닌 occurrence 를 (findingId, 위치)로 묶는다.
+    """
+    roots = finding_group_roots([item for item in group if item.strip()] for group in known_groups)
+
+    def root(identity: str) -> str:
+        return roots.get(identity, identity)
+
+    leads = {root(identity) for identity in lead_ids}
+    original_ids: set[str] = set()
+
+    def identity_key(finding: dict, identity: object) -> str | None:
+        record = identity if isinstance(identity, dict) else {}
+        anchor, instance = record.get("anchor"), record.get("instance")
+        if _js_truthy(anchor):
+            return js_stringify([finding.get("ruleId"), anchor, "" if instance is None else instance])
+        return None
+
+    by_id: dict[str, dict] = {}
+    for side in (before, after):
+        for finding in side:
+            identity = finding.get("findingId")
+            if not _stable_id(identity):
+                continue
+            issue = root(identity)
+            by_id[finding["occurrenceId"]] = {"issue": issue, "id": identity, "finding": finding}
+            provenance = finding.get("provenance")
+            provenance = provenance if isinstance(provenance, dict) else {}
+            corroborating = provenance.get("corroboratingLeads")
+            if isinstance(corroborating, list) and corroborating:
+                leads.add(issue)
+            if isinstance(provenance.get("lead"), dict):
+                leads.add(issue)
+                key = identity_key(finding, provenance.get("preservedIdentity"))
+                if key:
+                    original_ids.add(key)
+    if original_ids:
+        for row in by_id.values():
+            key = identity_key(row["finding"], row["finding"].get("identity"))
+            if key and key in original_ids:
+                leads.add(row["issue"])
+
+    active_lead = any(row["issue"] in leads for row in by_id.values()) and any(
+        occurrence != row["id"] for occurrence, row in by_id.items()
+    )
+    ambiguous: set[str] = set()
+    if active_lead:
+        by_issue: dict[str, list[dict]] = {}
+        for row in by_id.values():
+            by_issue.setdefault(row["issue"], []).append(row)
+        for issue, rows in by_issue.items():
+            if issue in leads and any(row["id"] != rows[0]["id"] for row in rows):
+                ambiguous.add(issue)
+
+    def sites(row: dict) -> list[str] | None:
+        if "sites" not in row:
+            row["sites"] = _source_sites(row["finding"])
+        return row["sites"]
+
+    def catalogue_key(occurrence: str) -> str:
+        row = by_id.get(occurrence)
+        if row is None or row["issue"] in ambiguous:
+            return js_stringify(occurrence)
+        return js_stringify([row["issue"], sites(row)] if active_lead else [row["issue"]])
+
+    def issue_keys(matches: list[list[str]]):
+        if not active_lead:
+            return catalogue_key
+        linked = finding_group_roots(
+            [by_id[occurrence]["issue"] for occurrence in group if occurrence in by_id] for group in matches
+        )
+
+        def component(issue: str) -> str:
+            return linked.get(issue, issue)
+
+        sensitive = {component(issue) for issue in leads}
+        confirmed = {occurrence for group in matches for occurrence in group}
+
+        def key(occurrence: str) -> str:
+            row = by_id.get(occurrence)
+            if row is None:
+                return js_stringify(occurrence)
+            issue = row["issue"]
+            if component(issue) not in sensitive:
+                return js_stringify([issue])
+            if occurrence in confirmed or issue in ambiguous:
+                return js_stringify(occurrence)
+            return js_stringify([row["id"], sites(row)])
+
+        return key
+
+    history: dict[str, list[dict]] = {}
+    for finding in before:
+        history.setdefault(catalogue_key(finding["occurrenceId"]), []).append(finding)
+    return {"groups": list(history.values()), "issueKeys": issue_keys, "activeLead": active_lead}
+
+
+def identity_groups(rows: list[dict], history: dict) -> list[list[dict]]:
+    """명시 매칭 없이 같은 신원으로 묶이는 occurrence 묶음(보고용). lead 가 없으면 group_findings 와 같다."""
+    key = history["issueKeys"]([])
+    grouped: dict[str, list[dict]] = {}
+    for row in rows:
+        grouped.setdefault(key(row["occurrenceId"]), []).append(row)
+    return list(grouped.values())
 
 
 # ---------------------------------------------------------------------------
@@ -514,57 +691,69 @@ def reconcile_comparison(
     after: list[dict],
     known_groups: list[list[str]],
     response: dict,
+    lead_ids: list[str] = (),  # type: ignore[assignment]
+    representative_of: dict[str, str] | None = None,
 ) -> tuple[dict, bool]:
-    """상류 reconcileComparison — (저장 결과, 신원만으로 완결 여부)."""
+    """상류 reconcileComparison(npm 0.16.0) — (저장 결과, 신원만으로 완결 여부).
+
+    response 의 before ID 는 이미 카탈로그 그룹 전체로 펼친 값이다(finalize 가 펼친다).
+    representative_of 는 펼친 occurrence → 대표 카드 ID. 상류는 uncertain·related 쌍을 대표 ID 기준으로
+    같은 그룹인지 보고 버린 뒤 펼치므로, 같은 판단을 대표 ID 로 한다.
+    """
     validate_comparison(before, after, known_groups, response, stage=_LOOSE)
-    before_ids = {row["occurrenceId"] for row in before}
-    after_ids = {row["occurrenceId"] for row in after}
-    groups = group_findings(
-        before + after,
-        known_groups,
-        [m["beforeOccurrenceIds"] + m["afterOccurrenceIds"] for m in response["matches"]],
+    history = finding_history(before, after, known_groups, lead_ids)
+    selected = [
+        {"before": list(m["beforeOccurrenceIds"]), "after": list(m["afterOccurrenceIds"]), "reason": m["reason"]}
+        for m in response["matches"]
+    ]
+    issue_key = history["issueKeys"]([item["before"] + item["after"] for item in selected])
+    roots = finding_group_roots(
+        [issue_key(occurrence) for occurrence in item["before"] + item["after"]] for item in selected
     )
-    group_by_occurrence = {
-        row["occurrenceId"]: index for index, group in enumerate(groups) for row in group
-    }
-    semantic: dict[int, list[dict]] = {}
-    for match in response["matches"]:
-        semantic.setdefault(group_by_occurrence[match["beforeOccurrenceIds"][0]], []).append(match)
+
+    def key(occurrence: str) -> str:
+        stable = issue_key(occurrence)
+        return roots.get(stable, stable)
+
+    def group_side(rows: list[dict], side: str) -> dict[str, list[str]]:
+        ids = [x for item in selected for x in item[side]] + [row["occurrenceId"] for row in rows]
+        grouped: dict[str, list[str]] = {}
+        for occurrence in dict.fromkeys(ids):
+            grouped.setdefault(key(occurrence), []).append(occurrence)
+        return grouped
+
+    before_groups = group_side(before, "before")
+    after_groups = group_side(after, "after")
+    by_group: dict[str, list[dict]] = {}
+    for item in selected:
+        by_group.setdefault(key(item["before"][0]), []).append(item)
     matches = []
-    for index in dict.fromkeys([*semantic, *range(len(groups))]):
-        semantic_matches = semantic.get(index, [])
-        ids = [row["occurrenceId"] for row in groups[index]]
-        before_side = list(dict.fromkeys(
-            [x for m in semantic_matches for x in m["beforeOccurrenceIds"]]
-            + [x for x in ids if x in before_ids]
-        ))
-        after_side = list(dict.fromkeys(
-            [x for m in semantic_matches for x in m["afterOccurrenceIds"]]
-            + [x for x in ids if x in after_ids]
-        ))
-        if not before_side or not after_side:
+    for group_id, before_side in before_groups.items():
+        after_side = after_groups.get(group_id)
+        if not after_side:
             continue
-        reasons = list(dict.fromkeys(m["reason"] for m in semantic_matches))
+        group = by_group.get(group_id)
         matches.append({
             "beforeOccurrenceIds": before_side,
             "afterOccurrenceIds": after_side,
             "confidence": "high",
-            "reason": " ".join(reasons) if reasons else IDENTITY_REASON,
+            "reason": " ".join(dict.fromkeys(item["reason"] for item in group)) if group else IDENTITY_REASON,
         })
 
     def separate(pairs: list[dict]) -> list[dict]:
+        representative = representative_of or {}
         return [
             pair
             for pair in pairs
-            if group_by_occurrence.get(pair["beforeOccurrenceId"])
-            != group_by_occurrence.get(pair["afterOccurrenceId"])
+            if key(representative.get(pair["beforeOccurrenceId"], pair["beforeOccurrenceId"]))
+            != key(pair["afterOccurrenceId"])
         ]
 
     comparison: dict = {"matches": matches, "uncertain": separate(response["uncertain"])}
     if "related" in response:
         comparison["related"] = separate(response["related"])
     validate_comparison(before, after, known_groups, comparison, stage=_FINAL)
-    return comparison, len(matches) == len(groups)
+    return comparison, len(matches) == len(before_groups) and len(matches) == len(after_groups)
 
 
 # ---------------------------------------------------------------------------
@@ -586,7 +775,7 @@ def _side(container: dict, key: str) -> list[dict]:
     return rows
 
 
-def _load_input(raw: object) -> tuple[list[dict], list[dict], list[list[str]]]:
+def _load_input(raw: object) -> tuple[list[dict], list[dict], list[list[str]], list[str]]:
     """matchingInputs 를 읽고 상류 validateComparisonInput 을 적용한다."""
     # {before, after} 또는 {matchingInputs: {before, after}} (compare-scans 전체 출력) 모두 받는다.
     container = raw.get("matchingInputs") if isinstance(raw, dict) and "matchingInputs" in raw else raw
@@ -609,7 +798,13 @@ def _load_input(raw: object) -> tuple[list[dict], list[dict], list[list[str]]]:
         isinstance(group, list) and all(isinstance(item, str) for item in group) for group in known
     ):
         raise ValueError("knownFindingGroups 는 문자열 배열의 배열이어야 합니다.")
-    return before, after, [list(group) for group in known]
+    # npm 0.16.0(상류 1d6a228b26 #4059): 워크벤치가 이전 비교의 lead 이슈를 knownLeadIds 로 넘긴다.
+    leads = container.get("knownLeadIds")
+    if leads is None:
+        leads = []
+    if not isinstance(leads, list) or not all(isinstance(item, str) for item in leads):
+        raise ValueError("knownLeadIds 는 문자열 배열이어야 합니다.")
+    return before, after, [list(group) for group in known], list(leads)
 
 
 def _non_blank(value: object) -> bool:
@@ -677,15 +872,16 @@ def _validate_schema(data: object) -> tuple[dict, list[dict], list[dict]]:
 
 def _prepare(raw_input: object) -> dict:
     """카탈로그와 신원 선조정을 만든다(상류 matchScanFindingsInternal 앞부분)."""
-    before, after, known = _load_input(raw_input)
-    state: dict = {"before": before, "after": after, "known": known}
+    before, after, known, leads = _load_input(raw_input)
+    state: dict = {"before": before, "after": after, "known": known, "leads": leads}
     if not before or not after:
         # 상류: 한쪽이 비면 모델 없이 빈 결과를 돌려준다.
         state.update(complete=True, identity={"matches": [], "uncertain": []}, catalogue={})
         return state
-    identity, complete = reconcile_comparison(before, after, known, {"matches": [], "uncertain": []})
-    catalogue = finding_catalogue(before, known)
-    state.update(complete=complete, identity=identity, catalogue=catalogue)
+    identity, complete = reconcile_comparison(before, after, known, {"matches": [], "uncertain": []}, leads)
+    history = finding_history(before, after, known, leads)
+    catalogue = finding_catalogue(before, known, history["groups"])
+    state.update(complete=complete, identity=identity, catalogue=catalogue, history=history)
     return state
 
 
@@ -720,7 +916,7 @@ def _trusted_block(state: dict) -> dict:
     before_ids = {row["occurrenceId"] for row in state["before"]}
     after_groups = [
         [row["occurrenceId"] for row in group]
-        for group in group_findings(state["before"] + state["after"], state["known"])
+        for group in identity_groups(state["before"] + state["after"], state["history"])
         if len(group) > 1 and not any(row["occurrenceId"] in before_ids for row in group)
     ]
     return {
@@ -766,6 +962,7 @@ def _concern_report(concerns: list[dict], state: dict) -> list[dict]:
         return []
     rows = state["before"] + state["after"]
     before_ids = {row["occurrenceId"] for row in state["before"]}
+    # 우려는 신원(findingId + 기확정 그룹) 단위다. lead 규칙이 같은 findingId 를 위치로 나눠도 보고는 그룹 전체로 한다.
     groups = group_findings(rows, state["known"])
     group_of = {row["occurrenceId"]: index for index, group in enumerate(groups) for row in group}
     by_finding = {
@@ -861,7 +1058,12 @@ def command_finalize(args: argparse.Namespace) -> int:
     }
     if "related" in result:
         expanded["related"] = expand_pairs(result["related"])
-    payload, _ = reconcile_comparison(state["before"], state["after"], state["known"], expanded)
+    representative_of = {
+        row["occurrenceId"]: rep_id for rep_id, entry in catalogue.items() for row in entry["occurrences"]
+    }
+    payload, _ = reconcile_comparison(
+        state["before"], state["after"], state["known"], expanded, state["leads"], representative_of
+    )
     dropped_related = 0
     if args.no_related and "related" in payload:
         dropped_related = len(payload.pop("related"))

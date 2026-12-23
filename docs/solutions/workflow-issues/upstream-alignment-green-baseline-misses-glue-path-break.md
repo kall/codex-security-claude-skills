@@ -1,7 +1,7 @@
 ---
 title: "녹색 기준선은 스크립트가 도는 경로만 증명한다 — 상류 정합 때 글루→상류 호출 경로를 전부 실측하기"
 date: 2026-10-01
-last_updated: 2026-12-21
+last_updated: 2026-12-23
 category: workflow-issues
 module: codex-security-claude-skills
 problem_type: workflow_issue
@@ -20,6 +20,8 @@ applies_when:
   - "상류가 한도나 검사를 지웠을 때"
   - "상류가 런타임(Python → Node 등)을 바꿔 스킬·시험이 파일 존재로 경로를 고르게 될 때"
   - "스킬이 상류 도움말·오류 문구로 기능 지원을 판단(프로브)하거나 실패를 분류할 때"
+  - "상류 TypeScript를 Python 등으로 옮긴 코드가 있고 상류가 그 파일의 로직을 바꿨을 때"
+  - "스킬 문서의 명령을 고정하는 시험을 새로 쓸 때"
 symptoms:
   - "0.1.29·0.1.32 정합에서 수정 전 기준선이 모두 exit 0이라 '회귀 없음'으로 결론냈다"
   - "workbench_glue.py register --mode diff 가 글루를 처음 만든 때부터 항상 exit 1이었는데 어떤 스크립트도 잡지 못했다"
@@ -30,9 +32,11 @@ symptoms:
   - "npm 0.15.0 정합에서 u4 Python 경로 함수가 자기 자신을 부르게 바뀌었는데 0.15.0 단독 실행은 녹색이었다(0.14.1 이하에서 세그폴트)"
   - "v0.14.1 scan-match가 npm 0.14.0~0.14.1에서 related 쌍을 조용히 버렸는데 repro-u5는 714건 모두 통과했다"
   - "Node 워크벤치의 인프라 장애(손상 DB)가 rc=1 한 줄이라 글루가 gate로 분류했다"
+  - "npm 0.16.0 정합에서 scan-match 검증기의 상류 이식이 낡았는데(lead 규칙 #4059) repro-u5 716건이 수정 전부터 모두 통과했다"
+  - "diff-scan 문서는 하위 SECURITY.md를 base에서 읽는다고 썼는데, 시험이 --scope app으로 재서 루트 스코프 명령의 한계를 놓쳤다"
 root_cause: missing_workflow_step
 resolution_type: workflow_improvement
-tags: [codex-security, upstream-alignment, regression-test, coverage-gap, control-assertion, version-gate, diff-scan, deep-scan, smoke-test, mutation-check, doc-claim, execution-canary, runtime-swap, capability-probe, failure-classification]
+tags: [codex-security, upstream-alignment, ported-logic, test-uses-doc-command, regression-test, coverage-gap, control-assertion, version-gate, diff-scan, deep-scan, smoke-test, mutation-check, doc-claim, execution-canary, runtime-swap, capability-probe, failure-classification]
 ---
 
 # 녹색 기준선은 스크립트가 도는 경로만 증명한다
@@ -145,6 +149,16 @@ tags: [codex-security, upstream-alignment, regression-test, coverage-gap, contro
   워크벤치에서는 맞았다. Node 워크벤치(`runWorkbenchCli`)는 모든 예외를 한 줄(개행은 `\u000a` 문자열)·rc=1로 쓰므로 손상 DB도 gate가
   됐다. 자기채점과 스모크는 정상 경로만 돌아 녹색이었고, 독립 코드 리뷰가 손상 DB 대조 실험으로 찾았다. 지금은 u7 I12n-5·6이 고정한다.
 
+### npm 0.16.0 정합 — 이식 로직과 문서 명령 (2026-12-23)
+
+- **이식한 로직은 픽스처가 그 입력을 갖지 않으면 녹색이다.** `validate_matches.py`는 상류 `finding-catalogue.ts`·`scan-comparison.ts`를
+  옮긴 코드다. 0.16.0(#4059)이 `findingHistory`에 lead 규칙(같은 `findingId`라도 위치가 다르면 다른 호출자)을 더했지만, 기존 픽스처에
+  lead 표시가 없어 u5의 dist 실측 대조까지 수정 전부터 통과했다. 리터럴 비교(`lits.py`)도 문장만 보므로 못 잡았다. 이식한 파일의
+  상류 소스 diff를 읽고서야 찾았다. lead 픽스처를 더하자 0.15.x dist와 결과가 모두 달랐다.
+- **시험이 문서와 다른 인자로 재면 문서의 과장을 못 잡는다.** diff-scan에 "하위 정책도 base에서 읽는다"고 쓰고 Phase 1 명령에
+  `--revision`만 더했다. diff 스캔 스코프는 저장소 루트라 헬퍼는 루트 정책만 냈다. 새 시험 H14i는 `--scope app`으로 재서 통과했고,
+  독립 리뷰가 문서 명령 그대로 다시 재서 찾았다. 지금은 변경 경로별로 해결하고 H14i-5가 루트 스코프의 한계를 고정한다.
+
 ## Guidance
 
 1. **녹색 기준선을 "회귀 없음"의 증거로 쓰지 않는다.** 녹색은 스크립트가 실제로 도는 경로만 증명한다. 결론 문장은 "스크립트가 도는 경로에서 회귀 없음"으로 쓴다.
@@ -183,6 +197,13 @@ tags: [codex-security, upstream-alignment, regression-test, coverage-gap, contro
 
 14. **실패 분류 규칙이 기대는 상류 출력 형상은 런타임이 바뀌면 다시 잰다.** 정상 거부뿐 아니라 손상 DB, 런타임 기능 부재
     같은 인프라 장애를 일부러 만들어 분류 결과를 본다.
+
+15. **상류 코드를 옮긴 파일은 정합마다 상류 원본의 로직 diff를 읽는다.** 리터럴 대조와 기존 픽스처는 새 입력 형상(새 필드,
+    새 분기)을 모른다. `git diff <이전 태그> <새 태그> -- <원본 경로>`에서 새 매개변수·분기를 찾고, 그 분기를 타는 픽스처를 새 dist로
+    기록한다. 픽스처가 이전 dist와 결과가 다른지도 확인한다(같으면 분기를 타지 않는 픽스처다).
+
+16. **문서 명령을 고정하는 시험은 문서에 적힌 인자 그대로 잰다.** 시험이 편한 인자(좁은 스코프 등)로 재면 문서가 약속한 범위를
+    확인하지 못한다. 문서 명령 형태로 한 번 재고, 한계가 있으면 그 한계를 대조군 단언으로 고정한다.
 
 11. **검증 명령의 종료코드는 파이프 앞에서 잰다.** `cmd | tail; echo $?`는 `tail`을 잰다. `cmd > log 2>&1; echo $?`처럼
     출력을 파일로 돌린 뒤 재거나 `PIPESTATUS`를 쓴다.

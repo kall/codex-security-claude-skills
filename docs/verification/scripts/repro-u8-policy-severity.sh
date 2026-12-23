@@ -853,10 +853,13 @@ const gitMetadataPaths = [...new Set([...[...new Set([...roots, ...sources.gitMe
 const snapshot = await sp.readSecurityPolicySnapshot(target, undefined, gitMetadataPaths);
 const guidance = await sp.resolveSecurityPolicyGuidance(target, pluginRoot, process.env, undefined, sources.policyPaths, gitMetadataPaths);
 const outputDir = await mkdtemp(join(tmpRoot, "upstream-"));
+// npm 0.16.0(#3967)부터 runSecurityPolicyStages 는 bindPolicyOutput(dir) 결과를 output 으로 받는다.
+const output = typeof sp.bindPolicyOutput === "function" ? await sp.bindPolicyOutput(outputDir) : undefined;
 const prompts = {};
 let asked = 0;
+try {
 await sp.runSecurityPolicyStages({
-  target, snapshot, policyPaths: sources.policyPaths, gitMetadataPaths, outputDir, pluginRoot, guidance,
+  target, snapshot, policyPaths: sources.policyPaths, gitMetadataPaths, output, outputDir, pluginRoot, guidance,
   revision: null, model: "m", reasoningEffort: "e", pluginVersion: "v", signal: new AbortController().signal,
   // security-policy-cli.ts 의 대화형 answerQuestions 와 같은 조립
   answerQuestions: async (questions) => {
@@ -867,6 +870,9 @@ await sp.runSecurityPolicyStages({
   run: async (stage, prompt) => { prompts[stage] = prompt; return canned[stage]; },
   cost: () => null,
 });
+} finally {
+  await output?.close();
+}
 process.stdout.write(JSON.stringify({ outputDir, prompts }));
 JSEOF
 mkdir -p "$RUN/up"; chmod 700 "$RUN/up"
