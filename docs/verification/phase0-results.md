@@ -1977,3 +1977,24 @@ FAIL·SKIP·NOTE 0이다. 수치 차이는 버전별로만 도는 검사 때문�
 u4는 0.15.0+의 Node 봉인기 검사).
 
 종단간 확인: 0.16.0에서 diff 스캔 0단계(부트스트랩 → register → contract `baseRevision` → `--revision` 정책 해결)가 SKILL 명령 그대로 base의 루트·지운 하위 정책을 냈다. 0.15.0 워크벤치 상태를 0.16.0이 열었다(마이그레이션 81 → 85, 스캔 행 유지).
+
+## 부록 — npm 0.17.0(매니페스트 0.1.95) 재실측 (2026-12-24)
+
+기준선을 npm 0.16.0에서 상류 태그 `npm-v0.17.0`(커밋 `9a8c5acf14`)으로 올리면서 재실측한 결과다. 상세는 `docs/plans/2026-12-24-1000-chore-codex-security-0170-alignment.md`다. 다섯 버전 모두 npm 게시본을 격리 설치했다.
+
+수정 전 스킬(v0.16.0)은 0.17.0에서 모두 통과했다. 스캔 스킬이 읽지 않던 `validate-scan-findings.md`에 새 판정 규칙이 들어간 것(#4284)은 상류 문서 diff로 찾았다. 새 검사 M-읽기는 수정 전 SKILL에서 2건 FAIL이다.
+
+수정 후 결과다.
+
+| 스크립트 | npm 0.17.0 | npm 0.16.0 | npm 0.15.0 | npm 0.14.1 | npm 0.10.1 |
+| --- | --- | --- | --- | --- | --- |
+| `repro-u4.sh` | OK 106 | OK 106 | OK 106 | OK 105 | OK 100 |
+| `repro-u1-search-command.sh` | OK 105 | OK 105 | OK 101 | OK 99 | OK 99 |
+| `repro-u7-coverage-recovery.sh` | OK 82 | OK 82 | OK 82 | OK 82 | OK 82 |
+| `repro-u5-match-validator.sh` | OK 785 | OK 785 | OK 772 | OK 772 | OK 772 |
+| `repro-u8-policy-severity.sh` | OK 350 | OK 350 | OK 350 | OK 350 | OK 343 |
+| `repro-u3.sh` 요약 | S5 0, S6 0, S9 1, S9b 0 | 같음 | 같음 | 같음 | 같음 |
+
+모두 exit 0, FAIL·SKIP·NOTE 0이다. `repro-u8`은 두 블록으로 나눠 돌렸고, 합에서 공용 전제(P0) 1건의 중복을 뺐다.
+
+종단간 확인: 0.17.0과 0.16.0에서 부트스트랩 → register → 인벤토리 → 정규화 → 정산 → 봉인 → 검증 → complete가 모두 통과했다. 같은 위치의 두 경로가 `instance`로 나뉘어 finding 2건이 됐고, 파서 단서는 `deferred`와 `report.md`의 한계 요약으로 남았다. 실제 상태 DB의 사본을 0.17.0이 열었다(마이그레이션 85 → 86, `integrity_check` ok).

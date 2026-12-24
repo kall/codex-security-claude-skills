@@ -240,7 +240,7 @@ expect_exit 2 "$?" "E finalize (실패 기대)"
 #   deferred 0건 + needs_follow_up surface -> invocations 없음(SARIF 만으로는 불완전을 모름)
 #
 # 어느 형상인지는 버전 문자열이 아니라 플러그인 스키마로 고른다(매니페스트 버전은
-# npm 0.1.26~0.16.0 이 모두 0.1.95 다). 스킬 bootstrap 의 coverageCompleteness 와 같은 축이다.
+# npm 0.1.26~0.17.0 이 모두 0.1.95 다). 스킬 bootstrap 의 coverageCompleteness 와 같은 축이다.
 # ---------------------------------------------------------------------------
 step "F. SARIF 성공 판정 형상 (완전 / deferred 있음 / deferred 없는 불완전)"
 COVERAGE_COMPLETENESS="$(PY -c 'import json,sys
@@ -1152,6 +1152,25 @@ else
   fi
 fi
 
+# K5. 같은 위치의 서로 다른 공격 경로(npm 0.17.0 #4284 "separate candidate IDs"). 정규화기는 cwe_ids·locations·instance 가 같은
+#     행을 합치므로 스킬은 경로마다 다른 instance 를 쓰게 한다. 대조군(instance 없음)이 합쳐지지 않으면 그 안내가 필요 없어진 것이다.
+if [ "$NORM_KIND" != "none" ]; then
+  K5_ROW='{"cwe_ids":["CWE-346"],"locations":[{"path":"app.py","start_line":1,"role":"sink"}],"summary":"%s","evidence":"%s"%s}\n'
+  # shellcheck disable=SC2059
+  { printf "$K5_ROW" opener e1 ''; printf "$K5_ROW" frame e2 ''; } >"$RUN/k5-same.jsonl"
+  # shellcheck disable=SC2059
+  { printf "$K5_ROW" opener e1 ',"instance":"external-opener"'; printf "$K5_ROW" frame e2 ',"instance":"routed-frame"'; } >"$RUN/k5-inst.jsonl"
+  for k5 in same:1 inst:2; do
+    K5_ARGS=(--input "$RUN/k5-${k5%:*}.jsonl" --out "$RUN/k5-${k5%:*}.out" --repo-root "$NREPO4" --in-scope-files "$RUN/norm-in-scope.txt")
+    if [ "$NORM_KIND" = python ]; then PY "$PLUGIN/scripts/normalize_candidates.py" "${K5_ARGS[@]}" >/dev/null 2>"$RUN/k5.err"
+    else env -i PATH=/usr/bin:/bin HOME="$HOME" CODEX_MCP_NODE_PATH="$NODE_FOR_HELPER" \
+      "$PLUGIN/scripts/launch_codex_security_mcp" --helper normalize-candidates "${K5_ARGS[@]}" >/dev/null 2>"$RUN/k5.err"; fi
+    k5_rows="$(grep -c '"candidate_id"' "$RUN/k5-${k5%:*}.out" 2>/dev/null)"
+    if [ "$k5_rows" = "${k5#*:}" ]; then ok "K5 ${k5%:*}: 같은 위치의 두 경로 → ${k5#*:}행"
+    else bad "K5 ${k5%:*}: ${k5#*:}행이어야 하는데 '$k5_rows'행 — $(tail -1 "$RUN/k5.err")"; fi
+  done
+fi
+
 # ---------------------------------------------------------------------------
 # L. 작업 목록 도우미 경로와 새 finding 계약 (npm 0.4.0)
 #
@@ -1341,6 +1360,55 @@ m_check() { # m_check <상류 문서 상대 경로> <스킬 SKILL.md> <스킬 �
 m_check references/core-scan.md "$SCAN_SKILL_MD" 스캔
 m_check skills/fix-finding/SKILL.md "${CODEX_SECURITY_PATCH_SKILL_MD:-$SKILLS_ROOT/codex-security-patch/SKILL.md}" patch
 m_check skills/verify-fix/SKILL.md "${CODEX_SECURITY_VERIFY_FIX_SKILL_MD:-$SKILLS_ROOT/codex-security-verify-fix/SKILL.md}" verify-fix
+
+# M 의 이름 검사는 "언급했는가"만 본다. 0.17.0(#4284)은 스킬이 "짧은 요약이라 읽지 않아도 된다"고 적은 validate-scan-findings.md 에
+# 새 판정 규칙을 넣었고, 이름 검사는 그대로 통과했다. 그래서 두 가지를 더 본다.
+#  M-읽기: 검증 규칙 파일을 3단계와 ledger 모드가 실제 읽을 경로(<plugin_dir>/…)로 가리킨다.
+#  M-해시: 읽지 않기로 한 상류 문서는 검토한 원문의 SHA-256 과 대조한다. 다르면 diff 를 읽고 계속 읽지 않아도 되는지 정한 뒤 해시를 더한다.
+for m_pair in "스캔|$SCAN_SKILL_MD" "validate|${CODEX_SECURITY_VALIDATE_SKILL_MD:-$SKILLS_ROOT/codex-security-validate/SKILL.md}"; do
+  if grep -qF '`<plugin_dir>/references/validate-scan-findings.md`가 있으면' "${m_pair#*|}"; then
+    ok "M-읽기 ${m_pair%%|*} SKILL.md 가 validate-scan-findings.md 를 읽는다"
+  else
+    bad "M-읽기 ${m_pair%%|*} SKILL.md 가 validate-scan-findings.md 를 읽으라고 하지 않는다"
+  fi
+done
+# 해시 목록은 매트릭스 버전(0.10.1 이후)만 담는다. 그보다 낮은 사본에서는 거짓 FAIL 이 날 수 있다.
+M_NPM="$(PY -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$PLUGIN/../package.json" 2>/dev/null)"
+m_unread() { # m_unread <상류 문서> <처음 실린 npm 버전> <읽지 않는 스킬과 이유> <검토한 SHA-256...>
+  local f="$1" since="$2" why="$3" got want; shift 3
+  if [ ! -f "$PLUGIN/$f" ]; then
+    # 있어야 할 버전에 없으면 상류가 옮긴 것이다(0.10.0·0.12.0 유형). 조용히 통과시키지 않는다.
+    if [ -n "$M_NPM" ] && [ "$(printf '%s\n' "$since" "$M_NPM" | sort -V | head -1)" = "$since" ]; then
+      bad "M-해시 $f 가 npm $M_NPM 에 없다($since 부터 있어야 한다) — 상류가 옮겼는지 확인하라"
+    else ok "M-해시 $f 는 이 사본에 없다($since 부터)"; fi
+    return
+  fi
+  got="$(PY -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$PLUGIN/$f")"
+  for want in "$@"; do [ "$got" = "$want" ] && { ok "M-해시 읽지 않는 문서 $f 는 검토한 원문이다"; return; }; done
+  bad "M-해시 읽지 않는 문서 $f 가 바뀌었다($got) — $why. 상류 diff 를 읽고 계속 읽지 않아도 되는지 정하라"
+}
+m_unread references/security-guidance.md 0.10.1 "스캔(0단계 3번이 같은 헬퍼로 대신함)" \
+  f52e88c85634c0a3b254f9a0f2ed0aa6652c63c34453bd0a87a73c20c990459f \
+  c970fb0a647bfe49fc0e01a978446d1ea1297996e555fddf6b64956264df35ac \
+  4df5db03a1394a7fc09ac44ce2bfe095ae3d787e613544d3f29ee093da056531 \
+  65014ee63d445a768dad08c39f39070b7b1dc92a683cf5c492c699e769d3f4b4
+m_unread references/deep-scan/discovery.md 0.15.0 "deep-scan(상류 네이티브 워커 틀)" \
+  8791a4560ed592391cc6a8996a8c5747f2c5e0c37412e3d8bec1e890a4405d74 \
+  6cb1bce7beef2acbe9c88d2403eeb9af90dedacec2ff754de33e1fd4856f99d9
+m_unread skills/security-diff-scan/references/compact-phases.md 0.12.0 "스캔·diff-scan(원장 계약을 스킬이 소유)" \
+  3178131f68600bf2d8caa4159e4a2417ed37228837464eb98b95a5979f2051ca \
+  811e3f96a83bd4e2f732b6ae71637bec59c72b370500415ea72eb44019745898
+m_unread references/skill-runtime.md 0.12.0 "스캔·patch(MCP 런타임 주제)" \
+  3781d1b4f22c8e61bef54601344a48d6fcb69d5f27d3ccc2c3a4a8294a00f603
+m_unread templates/skill-runtime/scans.md 0.12.0 "patch·스캔(워크벤치 패치 캡처·Apply 는 감싸지 않음)" \
+  f4462ce4ff0951ba8f4b56fdc1943929ed3dd3311a1d9bc0462082470832538f \
+  c4d2d36a54042736bb364714ebbf18480cb4b919960b0e44a7d13b35228cfa3d \
+  71bf60c164c62e93f26f05ad550e5d5f3976f4601c1f9c82a7ee80422555889c \
+  410946e71e58861ba199f5322f1a4e669ef3c66a0a47fca248b87234caaf0757 \
+  715e1ea63f0b7592ad2cbed9df4b504b8d40cf1ebcb1b69ec94e007565ed2283
+m_unread templates/skill-runtime/posix.md 0.12.0 "스캔·diff-scan(명령을 SKILL 이 직접 적음)" \
+  b9efb0d422561e8a07ab7dad349d4c5b9e2aa79b1b7b9ad72684fbc2a15f4f0e \
+  3a40a4c0acfae9be841ea4a3a2d4603a3c145543a6dce5e0728d50436e518f69
 
 printf '\n=== 결과 ===\n'
 if [ "$SKIPPED" -gt 0 ]; then

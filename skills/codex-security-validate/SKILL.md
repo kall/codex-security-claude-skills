@@ -13,7 +13,7 @@ description: >-
 # codex-security-validate — finding 판정
 
 후보 finding을 검증하고 disposition을 기록한다. 판정 절차는 상류 플러그인 문서를 **읽어서** 따르고,
-이 문서에는 옮겨 적지 않는다. 기준 실측 버전은 **npm 0.16.0(매니페스트 0.1.95)**다.
+이 문서에는 옮겨 적지 않는다. 기준 실측 버전은 **npm 0.17.0(매니페스트 0.1.95)**다.
 
 입력에 따라 두 모드로 나뉜다. 두 모드의 상류 계약이 다르다.
 
@@ -178,6 +178,11 @@ finding을 기각하거나 `deferred`로 두지 않는다.
 분석 또는 승인된 재현)를 고르고 방법에 순위를 매기지 않는다. 어느 쪽이든 재현·빌드·PoC 실행은 사용자 승인과
 활성 스캔 권한 안에서만 한다(상류 "Do not access the network or execute a PoC beyond the user's authorization
 and the active scan's permissions").
+`<plugin_dir>/references/validate-scan-findings.md`가 있으면(npm 0.10.0부터) 그 판정 규칙도 함께 적용한다. 스캔 스킬 3단계와 같은 기준이다.
+npm 0.17.0(상류 `8ba6537fb6` #4284)은 데이터·명령 경계, window message, 콘텐츠 파이프라인, 파서 버전, 중복 정리 규칙을 이 파일에 더했고 validation 스킬 문서는 바꾸지 않았다.
+`reviewState.deferred`에 두라는 문장은 `disposition: deferred`로 읽는다. 이 모드는 `validation` 객체만 더하고 finding 문장은 고치지 않는다. 그래서
+남는 후보의 `summary`나 `validation.evidence`가 중복 후보의 경로를 설명하지 않으면 중복으로 닫지 않고 각자 판정한다. 단독 모드는 이 파일을 읽지 않는다(상류
+`validate` 명령도 싣지 않는다).
 상류 validation 스킬의 `### Other phase-based scans` 절(후보별 report·receipt, closure table)은 적용하지 않는다.
 중첩 `validation` 레코드가 출력 전부다.
 

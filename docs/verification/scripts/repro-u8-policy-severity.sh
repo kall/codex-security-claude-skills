@@ -149,6 +149,16 @@ PREP_ARGS=(--sdk-dist "$DIST" --plugin-root "$PLUGIN_ROOT" --plugin-version "$PL
 if [ ! -f "$DIGEST" ]; then bad "workflow_digest.mjs 가 없다: $DIGEST"; fi
 if [ ! -f "$POLICY" ]; then bad "policy_draft.mjs 가 없다: $POLICY"; fi
 
+# NODE_OPTIONS 훅(P9·S9 공용)
+HOOK="$RUN/hook.cjs"; MARK="$RUN/hook.ran"
+printf 'require("fs").writeFileSync(%s, "x");\n' "$(PY -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$MARK")" >"$HOOK"
+
+# 블록 선택: U8_BLOCKS=policy|severity|all(기본). 두 블록은 저장소·상태를 공유하지 않으므로 따로 동시에 돌릴 수 있다.
+# 릴리즈 검증은 두 블록을 모두 돌려야 한다.
+U8_BLOCKS="${U8_BLOCKS:-all}"
+case "$U8_BLOCKS" in all|policy|severity) ;; *) echo "오류: U8_BLOCKS 는 all|policy|severity 여야 합니다: $U8_BLOCKS" >&2; exit 1;; esac
+if [ "$U8_BLOCKS" != severity ]; then
+
 # ---------------------------------------------------------------------------
 # P1. digest 벡터 — 기대값은 상류 규칙을 Python 으로 독립 계산하거나, JS 의미가 갈라지는
 #     지점은 JS JSON 문자열을 리터럴로 적어 SHA-256 한다.
@@ -769,8 +779,6 @@ done
 # P9. 실행 형태 — env -i 가 NODE_OPTIONS 주입을 끊는다
 # ---------------------------------------------------------------------------
 step "P9. env -i / NODE_OPTIONS"
-HOOK="$RUN/hook.cjs"; MARK="$RUN/hook.ran"
-printf 'require("fs").writeFileSync(%s, "x");\n' "$(PY -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$MARK")" >"$HOOK"
 printf '{"value": 1}' >"$RUN/dv1.json"
 # 대조군: env -i 없이 부르면 훅이 실행되고, 스크립트는 그 사실을 감지해 거부한다
 NODE_OPTIONS="--require=$HOOK" "$NODE_B" "$DIGEST" digest --sdk-dist "$DIST" --json-file "$RUN/dv1.json" >"$RUN/p9a.json" 2>/dev/null; code=$?
@@ -898,6 +906,9 @@ fi
 contains "$(cat "$RUN/ours-architecture.txt")" '"svc/sub/SECURITY.md"' "P11 하위 정책이 policyPaths 에 포함"
 RP cleanup --output-dir "$OUT11" >/dev/null
 
+fi # U8_BLOCKS != severity
+
+if [ "$U8_BLOCKS" != policy ]; then
 # ===========================================================================
 # SEVERITY BLOCK (U8) — skills/codex-security-classify-severity
 #   상류 dist 함수(classifyScan…SeverityInternal + 가짜 Codex)로 분류·저장하고, 판정 자리만 고정 반환값
@@ -1482,6 +1493,8 @@ else
   note060 "S13 다수결·runs 재사용"
 fi
 
+fi # U8_BLOCKS != policy
+
 echo
 if [ "$FAILED" -ne 0 ]; then
   echo "FAILED: $FAILED assertion(s)"
@@ -1491,4 +1504,4 @@ if [ -n "$MISSING" ]; then
   echo "INCOMPLETE — 전제 부족으로 일부 블록을 건너뛰었습니다: $MISSING"
   exit 2
 fi
-echo "ALL ASSERTIONS PASSED"
+if [ "$U8_BLOCKS" = all ]; then echo "ALL ASSERTIONS PASSED"; else echo "PARTIAL ($U8_BLOCKS) PASSED — 다른 블록도 돌려야 한다"; fi

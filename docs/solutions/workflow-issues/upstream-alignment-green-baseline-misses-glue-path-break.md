@@ -1,7 +1,7 @@
 ---
 title: "녹색 기준선은 스크립트가 도는 경로만 증명한다 — 상류 정합 때 글루→상류 호출 경로를 전부 실측하기"
 date: 2026-10-01
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 category: workflow-issues
 module: codex-security-claude-skills
 problem_type: workflow_issue
@@ -22,6 +22,7 @@ applies_when:
   - "스킬이 상류 도움말·오류 문구로 기능 지원을 판단(프로브)하거나 실패를 분류할 때"
   - "상류 TypeScript를 Python 등으로 옮긴 코드가 있고 상류가 그 파일의 로직을 바꿨을 때"
   - "스킬 문서의 명령을 고정하는 시험을 새로 쓸 때"
+  - "스킬이 상류 문서를 '읽지 않아도 된다'고 정할 때"
 symptoms:
   - "0.1.29·0.1.32 정합에서 수정 전 기준선이 모두 exit 0이라 '회귀 없음'으로 결론냈다"
   - "workbench_glue.py register --mode diff 가 글루를 처음 만든 때부터 항상 exit 1이었는데 어떤 스크립트도 잡지 못했다"
@@ -34,6 +35,7 @@ symptoms:
   - "Node 워크벤치의 인프라 장애(손상 DB)가 rc=1 한 줄이라 글루가 gate로 분류했다"
   - "npm 0.16.0 정합에서 scan-match 검증기의 상류 이식이 낡았는데(lead 규칙 #4059) repro-u5 716건이 수정 전부터 모두 통과했다"
   - "diff-scan 문서는 하위 SECURITY.md를 base에서 읽는다고 썼는데, 시험이 --scope app으로 재서 루트 스코프 명령의 한계를 놓쳤다"
+  - "npm 0.17.0에서 읽지 않기로 한 validate-scan-findings.md에 새 판정 규칙이 들어갔는데 이름만 보는 u4 M 블록은 통과했다"
 root_cause: missing_workflow_step
 resolution_type: workflow_improvement
 tags: [codex-security, upstream-alignment, ported-logic, test-uses-doc-command, regression-test, coverage-gap, control-assertion, version-gate, diff-scan, deep-scan, smoke-test, mutation-check, doc-claim, execution-canary, runtime-swap, capability-probe, failure-classification]
@@ -159,6 +161,13 @@ tags: [codex-security, upstream-alignment, ported-logic, test-uses-doc-command, 
   `--revision`만 더했다. diff 스캔 스코프는 저장소 루트라 헬퍼는 루트 정책만 냈다. 새 시험 H14i는 `--scope app`으로 재서 통과했고,
   독립 리뷰가 문서 명령 그대로 다시 재서 찾았다. 지금은 변경 경로별로 해결하고 H14i-5가 루트 스코프의 한계를 고정한다.
 
+### npm 0.17.0 정합 — 읽지 않기로 한 문서 (2026-12-24)
+
+- **"읽지 않는다"는 결정은 그때의 원문에만 맞다.** 스캔 스킬은 `validate-scan-findings.md`를 "같은 기준의 짧은 요약"이라 읽지 않았다.
+  npm 0.10.1~0.16.0에서 이 파일은 바이트 단위로 같았으므로 맞는 판단이었다. 0.17.0(#4284)이 여섯 문단의 새 판정 규칙을 이 파일에 더했다.
+  수정 전 자기채점은 0.17.0에서 FAIL 0이었다. u4 M 블록은 문서 **이름**이 스킬에 있는지만 보는데, "읽지 않는다"는 문장에도 이름이 있기 때문이다.
+  지금은 M-읽기가 읽는 경로를, M-해시가 읽지 않는 문서의 검토한 SHA-256을 고정한다.
+
 ## Guidance
 
 1. **녹색 기준선을 "회귀 없음"의 증거로 쓰지 않는다.** 녹색은 스크립트가 실제로 도는 경로만 증명한다. 결론 문장은 "스크립트가 도는 경로에서 회귀 없음"으로 쓴다.
@@ -204,6 +213,9 @@ tags: [codex-security, upstream-alignment, ported-logic, test-uses-doc-command, 
 
 16. **문서 명령을 고정하는 시험은 문서에 적힌 인자 그대로 잰다.** 시험이 편한 인자(좁은 스코프 등)로 재면 문서가 약속한 범위를
     확인하지 못한다. 문서 명령 형태로 한 번 재고, 한계가 있으면 그 한계를 대조군 단언으로 고정한다.
+
+17. **읽지 않기로 한 상류 문서는 검토한 원문의 해시를 고정한다.** 런타임에 읽는 문서는 상류 변경이 저절로 반영된다. 읽지 않는 문서는
+    아무도 보지 않으면 규칙을 조용히 잃는다. `repro-u4`의 `m_unread`에 문서·이유·해시를 적는다. 해시가 다르면 diff를 읽고 결정을 다시 한다.
 
 11. **검증 명령의 종료코드는 파이프 앞에서 잰다.** `cmd | tail; echo $?`는 `tail`을 잰다. `cmd > log 2>&1; echo $?`처럼
     출력을 파일로 돌린 뒤 재거나 `PIPESTATUS`를 쓴다.

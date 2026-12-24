@@ -13,7 +13,7 @@ description: >-
 결박되어 있어 동등 재현이 불가능하다. 이 스킬은 **정직한 축소판**이다 — 동등하지 않음을 이름·고지·
 요약에 명시한다(KTD3).
 
-**기준: npm 0.16.0(태그 `npm-v0.16.0`).** npm 0.2.0~0.15.0 설치본에서도 같은 절차로 동작한다(아래
+**기준: npm 0.17.0(태그 `npm-v0.17.0`).** npm 0.2.0~0.16.0 설치본에서도 같은 절차로 동작한다(아래
 「인벤토리」의 버전 메모, 실측: `docs/verification/phase4-deep-lite-pipeline.md`).
 
 **상류 저장 정책(`references/artifact-storage.md`)은 적용하지 않는다(P6-KTD8).** 근거와 범위는 Phase 1
@@ -122,6 +122,8 @@ Agent 도구에는 도구 허용 목록 인자가 없고, 내장 유형(Explore 
   두 파일의 워커 반환 JSON 형식은 쓰지 않고 위 raw 후보 행 형식을 쓴다. 파일이 없으면(0.9.1 이하) `core-scan.md`의 같은 절을 준다.
   npm 0.16.0부터 baseline 브리프는 자격증명 기준을 "제공된 source-disclosure 안내"로 넘긴다. 그래서 `core-scan.md`의
   `## Secrets Exposed In Source` 절 원문도 모든 워커 프롬프트에 함께 준다(상류 `adb7c65fee` #2278, core-scan이 이렇게 지시한다).
+  두 브리프가 `resolved_questions`로 돌려주라고 한 미해결 단서도 raw 후보 행으로 돌려받는다. 같은 위치에 이르는 서로 다른 경로에는
+  다른 `instance`를 쓰게 한다(Phase 1 「경로 구분과 미해결 단서」, npm 0.17.0 #4284). 이 두 규칙을 워커 프롬프트에 적는다.
 - **패스 1**: 인벤토리를 샤드로 나눠 워커에 배정한다. raw 후보는 `<disc>/raw/pass1-agent-*.jsonl`에 쓴다.
 - **패스 2**: 같은 인벤토리를 **다른 샤드 구성**으로 다시 나눠 새 워커에 배정한다. 패스 1의 후보·판단을
   워커에 주지 않는다(독립 리뷰 — 공식 deep의 "독립 표준 스캔 반복"을 2회로 줄인 형태). raw 후보는
@@ -138,7 +140,7 @@ Agent 도구에는 도구 허용 목록 인자가 없고, 내장 유형(Explore 
 고름 — npm 0.1.32 이하 `normalize_candidates.py`, npm 0.2.0부터 Node 헬퍼)에 `--input`으로 **한 번에**
 넘겨 **단일 원장**을 만든다. 정규화기는 `cwe_ids`·`locations`·`instance`가 정확히 같은 행만 하나로
 합치고 `summary`·`evidence`를 이어 붙인다(실측: 4행 → 3행). 표현만 다른 같은 근본 원인은 합쳐지지
-않으므로 validation 단계에서 중복으로 정리한다.
+않으므로 validation 단계에서 중복으로 정리한다. 이때 Phase 1 「경로 구분과 미해결 단서」의 중복 규칙을 따른다. validation은 Phase 1 3단계대로 `references/validate-scan-findings.md`도 적용한다.
 
 ## 후속 단계 (R10 — Phase 1·2 계약 그대로)
 
@@ -149,7 +151,8 @@ canonical JSON(순서 있는 결과 매핑) →
 또는 npm 0.15.0의 `--helper finalize-scan-contract`)
 (리페어 루프) → `workbench_glue.py complete`(게이트 실패 3선택지). Phase 1·2 SKILL.md를 참조한다.
 npm 0.15.0의 `references/deep-scan/discovery.md`는 상류 네이티브 deep 워커의 프롬프트 틀(피어 노트·드래프트 도구)이다.
-deep-lite 워커는 위 「리뷰 팬아웃」 계약을 쓰므로 이 파일을 읽지 않는다.
+deep-lite 워커는 위 「리뷰 팬아웃」 계약을 쓰므로 이 파일을 읽지 않는다. npm 0.17.0은 이 틀에 `previousFindings`(앞 패스 finding의 제목·위치)
+처리 규칙을 넣었다. deep-lite 패스 2는 독립 리뷰이므로 앞 패스의 결과를 주지 않는다.
 
 - **`bind-repo-scopes`의 위치**: npm 0.2.0은 `generate_rank_input.py bind-repo-scopes`(Python), npm 0.3.0부터는
   Node 헬퍼(`launch_codex_security_mcp --helper bind-repo-scopes`, 인자 같음)다. 0.4.0~0.6.0의 Python
