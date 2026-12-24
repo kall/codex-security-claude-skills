@@ -123,15 +123,15 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
      대상 저장소 밖의 Git을 고른다(상류 `50b0e186`). 이 변수는 `env -i`로 구성한 자식 환경에 들어가지
      않고, `workbench_glue.py`도 상속값을 지운다(`repro-u7` I18). 상류 SDK도 사용자 값을 쓰지 않는다.
    - **시작 고지**: 선택된 플러그인의 절대 경로, `pluginVersion`, `npmVersion`을 사용자에게 알린다.
-     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.16.0)과 다르면 "플러그인 버전이
+     `pluginVersion`이 이 번역 지침 작성 기준(**매니페스트 0.1.95**, npm 0.17.0)과 다르면 "플러그인 버전이
      매핑 기준과 다름 — 워크플로 지시가 바뀌었을 수 있음"을 경고한다. 이 값은 매니페스트
-     버전이며 npm 패키지 버전과 다른 축이다(npm 0.16.0 = 매니페스트 0.1.95).
-     `npmVersion`이 `null`이 아니고 `0.16.0`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
+     버전이며 npm 패키지 버전과 다른 축이다(npm 0.17.0 = 매니페스트 0.1.95).
+     `npmVersion`이 `null`이 아니고 `0.17.0`과 다르면 같은 경고를 낸다. `null`(소스 체크아웃 등)이면
      npm 버전을 알 수 없다고만 적는다. `npmVersion`은 고지용이다. 동작 분기는 아래 파일 프로브로 한다.
    - **표기 규약**: 이 저장소의 문서는 두 축을 **항상 이름으로 구분해** 쓴다 — `npm 0.7.0`,
      `매니페스트 0.1.95`. 축 없이 "플러그인 0.1.x"로 쓰지 않는다. 두 축의 숫자 범위가 겹쳐서
      (npm 0.1.20과 매니페스트 0.1.20이 둘 다 존재) 축을 생략하면 어느 쪽인지 알 수 없다.
-   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.16.0은 모두 매니페스트 0.1.95다. 그래서
+   - **경고로 구분되지 않는 구간(P6-KTD1)**: npm 0.1.26~0.17.0은 모두 매니페스트 0.1.95다. 그래서
      이 경고는 이 구간의 버전을 구분하지 못한다. 버전 대신 **파일 존재로 판별한 필드**를 쓴다.
      - npm 0.1.26에는 Node 헬퍼(`securityMdHelper`)가 없어서 3번 정책 해결이 고지와 함께
        건너뛰어진다(`securityMdHelper.available: false`). 헬퍼는 npm 0.1.27부터 있다.
@@ -157,7 +157,7 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
        경로다. 출력 집합과 실패 동작(줄바꿈 경로 exit 2, 빈 스코프는 빈 목록으로 exit 0)은 두 경로가
        같다(`repro-u4.sh` G·I·J 블록, 0.6.0·0.7.0 실측).
 
-     검증된 조합인 npm 0.16.0 설치를 권장한다. npm 0.15.0 이하도 동작한다(자기채점 스크립트가 0.16.0·0.15.0·0.14.1·0.10.1을
+     검증된 조합인 npm 0.17.0 설치를 권장한다. npm 0.16.0 이하도 동작한다(자기채점 스크립트가 0.17.0·0.16.0·0.15.0·0.14.1·0.10.1을
      모두 검사한다). npm 0.1.32 이하는 0.2.0 기준 검토 때 확인한 경로를 남겨 두었지만 이번에 다시
      검증하지 않았다. 버전별 동작은 해당 절에 적었다.
    - **후보 정규화 확인**: `candidateNormalizer.available`이 `false`이면 **중단**한다. 후보가 1건이라도
@@ -274,7 +274,7 @@ fallbacks"보다 우선한다고 쓰기 때문이다. 그래서 상류 문서가
 `references/scan-artifacts.md`, `references/final-report.md`, `references/finding-detail-fields.md`.
 npm 0.10.0부터는 `references/baseline-auditor.md`와 `references/focused-investigator.md`도 읽는다(파일이 있을 때만).
 `core-scan.md`가 링크하는 나머지 문서는 따로 읽지 않는다. `references/default-severity-rubric.md`는 4단계 attack-path
-`severity-policy.md`가 가리키는 기본 루브릭으로 읽고, `references/validate-scan-findings.md`는 아래 문단처럼 3단계로 대신한다.
+`severity-policy.md`가 가리키는 기본 루브릭으로 읽고, `references/validate-scan-findings.md`는 3단계에서 읽는다(파일이 있을 때만).
 npm 0.12.0의 `core-scan.md`는 정책 해결을 `references/security-guidance.md`(정책 해결기 안내) 링크로 넘기고, 기본 루브릭 링크는
 뺐다(상류 `256cddf5eb` #2296). 이 스킬은 0단계 3번에서 같은 헬퍼(`launch_codex_security_mcp --helper resolve-security-md`, 상류
 `skill-runtime`의 `policy-resolve` 주제와 같은 명령)로 정책을 해결하므로 `security-guidance.md`를 따로 읽지 않는다. 그 문서가 가리키는
@@ -293,8 +293,9 @@ npm 0.15.0의 `core-scan.md`는 9항(`<!-- finding-chains -->`, 상류 `7814eb8b
 **점검 항목과 추적 방법**을 직접 따른다. 상류도 위임이 없으면 "read the baseline brief, follow its audit checks yourself"라고
 쓴다. 브리프의 워커 전용 부분은 적용하지 않는다. 위임·`tool_search`·`fork_turns` 지시는 따르지 않는다(이 스킬은 단일
 에이전트다). 반환 JSON(`findings`·`resolved_questions`·`reviewed_files`)은 쓰지 않고 2단계 원시 후보 형식을 쓴다.
+브리프가 `resolved_questions`에 미해결로 남기라고 한 단서는 아래 「경로 구분과 미해결 단서」의 규칙으로 옮긴다.
 `core-scan.md` 7항은 검증을 `references/validate-scan-findings.md`로 넘긴다. 이 스킬은 3단계 compact validation 절차를
-그대로 쓴다. 이 파일은 같은 판정 기준을 짧게 적은 것이므로 따로 읽지 않아도 된다. 0.9.1 이하에는 두 브리프 파일이 없고 같은
+쓰고, 그 파일의 판정 규칙을 3단계에서 함께 적용한다. 0.9.1 이하에는 두 브리프 파일이 없고 같은
 문장이 `core-scan.md` 안에 있다.
 
 **내장 자격증명 점검의 이동(npm 0.16.0, 상류 `adb7c65fee` #2278).** baseline 브리프의 자격증명 문장이 "제공된 source-disclosure
@@ -304,6 +305,24 @@ investigator에게 주라고 쓴다. 이 스킬은 `core-scan.md`를 처음부�
 그 후보만 정책 사유로 억제하고 파일 커버리지는 유지한다. 하드코딩 비밀번호, 커스텀 자격증명, 서버 토큰을 브라우저로 보내는
 버그는 계속 평가한다. finding 필드는 `finding-detail-fields.md`의 새 `### Credential exposure` 절을 따른다(값을 제목·본문에
 쓰지 않음, 유효성 미확인은 `validation.limitations`에 적음, `remediation`에 교체·폐기 안내).
+
+**경로 구분과 미해결 단서(npm 0.17.0, 상류 `8ba6537fb6` #4284).** 상류가 `core-scan.md`·두 브리프·`validate-scan-findings.md`·
+`final-report.md`에 점검 항목(프로세스 실행 래퍼의 재해석, 특권 window message 수신부와 프레임 URL, 문서 파서의 언어 선택, 리치 텍스트의
+링크·이미지 URL, 호출 가능한 도구의 데이터 필드)과 후보 정리 규칙을 더했다. 점검 항목은 읽은 문서를 그대로 따른다. 후보 정리 규칙은
+MCP draft 도구 용어로 쓰여 있으므로 다음과 같이 이 스킬의 원장에 옮긴다. 모든 지원 버전에 같은 규칙을 쓴다.
+- **경로마다 별도 후보.** 같은 민감 연산에 이르는 서로 다른 진입 방법은 따로 후보로 남긴다. 정규화기는 `cwe_ids`·`locations`·`instance`가
+  같은 행을 하나로 합치므로(`repro-u4` K5 실측), 위치가 같은 두 경로에는 서로 다른 `instance`를 쓴다(예: `external-opener`, `routed-frame`).
+  두 경로가 각각 finding이 되면 `identity.instance`에도 서로 다른 소문자 slug를 쓴다. 같은 규칙·`anchor`·위치로 두 건을 쓰면 봉인이 거부된다(실측).
+- **미해결 단서도 후보다.** 파서 동작처럼 증거가 모자라 결론을 못 낸 단서는 버리지 않고 원시 후보 행으로 쓴다. `evidence`에 호출 위치,
+  선택자, 해석된 의존성 버전, 빠진 확인을 적는다. 3단계에서 `deferred`로 판정하고 5단계 매핑으로 `coverage.deferred`에 싣는다.
+- **중복은 남는 finding이 그 경로를 설명할 때만 닫는다.** 원장의 `summary`는 정규화 뒤 동결되므로 고치지 않는다. 3단계에서 남는 행의
+  `validation.evidence`에 중복 경로의 입력과 영향을 적는다. 중복 행은 `suppressed`로 두고 `counterevidence_or_proof_gap`에 남는 `candidate_id`와
+  그 문장을 인용한다. 5단계에서 남는 finding의 `summary`에 그 문장을 넣고, 들어갔는지 중복 행마다 확인한다. 문장을 넣을 수 없거나
+  남는 행이 최종 finding이 되지 않으면(4단계 `ignore`·`deferred` 등) 닫은 근거가 없어진다. 그때는 중복 행의 `validation`을 독립 후보로 다시 판정하고,
+  `reportable`·`deferred`이면 그 행에 4단계를 적용한 뒤 매핑한다. 원인·수정이 같다는 이유만으로 경로를 지우지 않는다. 상류의 surface 필드 `groupedFinding`은 쓰지 않는다. 인용을 대조하는 것은
+  MCP draft 도구뿐이고, 봉인기는 틀린 인용도 그대로 봉인한다(실측).
+- **남은 증명 공백은 `scan.scope.limitations`에 요약한다.** 5단계에서 `deferred`로 남은 중요한 공백마다 후보 ID, 위치, 빠진 증거, 다음 확인을
+  한 줄로 적는다. 원시 리뷰 내용과 비밀 값은 넣지 않는다. `report.md`가 이 줄을 싣는다.
 
 **상류 문서 이동 주의(매니페스트 0.1.16~0.1.95 구간):** `skills/security-scan/references/repository-wide-scan.md`는
 **매니페스트 0.1.20**(npm 0.1.12에 처음 실림)에서 삭제되고 내용이 `references/core-scan.md`로 옮겨졌다. 또 상류 표준 스캔은 후보 원장
@@ -469,7 +488,10 @@ diff 작업 목록 헬퍼 명령)가 이 규약의 남은 상류 서술이다.
 `### Compact Standard-Scan Mode` 절이 `### Compact Workbench-Backed Diff Mode`로 대체됐고, npm 0.7.0은 이 절을
 `### Compact Workbench Diff`로 줄였다(상류 75bb5132e #1676) — 그 절의 MCP 도구 호출
 (`record_codex_security_candidate_validations`)은 무시하고, **판정 규칙(rubric·evidence·confidence)** 만
-따른다. 0.7.0 validation 스킬은 "Standard scans … neither invokes this separate phase skill"이라고 쓴다. 이 스킬은
+따른다. `<plugin_dir>/references/validate-scan-findings.md`가 있으면(npm 0.10.0부터) 함께 읽고 그 판정 규칙도 모든 행에 적용한다. npm 0.16.0까지는
+한 문단 요약이었지만, 0.17.0(#4284)은 새 판정 규칙(데이터가 명령이 되는 경계, window message의 진입 경로, 영향별 개별 확인,
+콘텐츠 파이프라인의 반대 증거, 파서 버전 확인, 중복 정리)을 이 파일에 더했다. 상류 validation 스킬 문서는 바뀌지 않았으므로 이 파일을 읽지 않으면 빠진다. `reviewState.deferred`에 두라는 문장은 `disposition: deferred`로 읽는다.
+0.7.0 validation 스킬은 "Standard scans … neither invokes this separate phase skill"이라고 쓴다. 이 스킬은
 원장 기반 단계형 경로이므로 이 문장을 적용하지 않는다(원장 절차의 권위는 이 문서다). 중첩 레코드 필드 정의는 `references/scan-artifacts.md`의 compact validation 항목과
 아래 목록이 권위다.
 있으면 `artifacts/01_context/false_positive_feedback.json`도 데이터로 참고한다.
@@ -712,6 +734,8 @@ npm 0.4.0 `final-report.md`는
    - `expected a stable lowercase rule slug` → `ruleId`를 소문자 slug로 (`Path-Traversal` → `path-traversal.*`).
    - `coverage includePaths` 불일치(`coverage.includePaths: must match manifest scope`) → `coverage.json`의 `includePaths`를 manifest `scan.scope.includePaths`와 맞춤.
      npm 0.8.0의 `bind-repo-scopes`는 coverage를 바꾸지 않으므로 경로 지정 스캔에서 이 오류가 나기 쉽다(6단계 1번).
+   - `Duplicate occurrence identity; use identity.instance to split siblings.`(0.14.1 이하는 `duplicate occurrence identity; …`, 실측) → 같은 위치의
+     서로 다른 경로이면 finding마다 다른 `identity.instance`를 준다. 같은 경로를 두 번 쓴 것이면 하나로 합친다.
    - `expected a file inside the scan directory` → 정본 JSON 3종이 `<scan_dir>` 바로 아래에 있는지 확인.
    - `CODEX_SECURITY_STARTED_AT` 관련 → 환경변수 주입 확인.
    - `Scan result contains invalid findings; repair the finding records before completion. findings.findings[N].<필드>: <사유>`

@@ -238,7 +238,8 @@ finalizer·`complete-scan`은 이 경로를 받아들인다(`repro-u4.sh` I 블�
    (validation·attack path는 다음 단계에서 다른 행과 함께 거친다), 시퀀스를 `summary`·`evidence`에 쓴다. 변경된 동작이 그
    경로를 가능하게 하거나 강화하는 지점을 밝히고, 변경되지 않은 코드는 보조 근거로만 쓴다. 체인 후보에도 위 규칙대로
    변경 파일 location을 하나 이상 둔다. 파일이 없는 사본(npm 0.14.1 이하)에서는 건너뛴다.
-3. **Validation (compact)** — Phase 1과 동일.
+3. **Validation (compact)** — Phase 1과 동일(`references/validate-scan-findings.md` 적용과 「경로 구분과 미해결 단서」 포함).
+   상류 `compact-phases.md`는 이 파일을 가리키지 않지만, 판정 기준을 스캔 종류마다 다르게 두지 않는다.
 4. **Attack Path (compact)** — Phase 1과 동일.
 5. **Canonical JSON** — Phase 1의 순서 있는 결과 매핑 적용. `coverage.mode`는 kind별 기대값
    (refs → `branch_diff`, working_tree → `working_tree`)을 따르되, 실제 기대값은 **Phase 2 contract
